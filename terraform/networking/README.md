@@ -26,17 +26,18 @@ The default configuration uses one NAT Gateway to reduce costs in this learning 
 
 ## Remote state
 
-The backend uses the S3 bucket created in `terraform/bootstrap`. Its state key is `networking/terraform.tfstate`.
+This root module uses the S3 bucket created in `terraform/bootstrap`. The committed `backend.hcl` configures the bucket, state key, region, AWS CLI profile, and S3 lockfile.
 
 From this directory, initialize the backend:
 
 ```bash
-terraform init \
-  -backend-config="bucket=eks-project-tfstate-307305050219-ap-southeast-2" \
-  -backend-config="key=networking/terraform.tfstate" \
-  -backend-config="region=ap-southeast-2" \
-  -backend-config="profile=stack-of-dreams" \
-  -backend-config="use_lockfile=true"
+terraform init -backend-config=backend.hcl
+```
+
+The state object is stored at:
+
+```
+s3://eks-project-tfstate-307305050219-ap-southeast-2/networking/terraform.tfstate
 ```
 
 ## Validate and deploy
@@ -49,7 +50,7 @@ terraform validate
 terraform plan
 ```
 
-Review the plan before creating AWS resources. If it matches the intended architecture, apply it:
+Review the complete plan before creating AWS resources. If it matches the intended architecture, apply it:
 
 ```bash
 terraform apply
