@@ -1,10 +1,10 @@
 # Terraform State Bucket Bootstrap
 
-This configuration creates the S3 bucket that will store Terraform state for the DevSync EKS learning project.
+This configuration creates the S3 bucket that stores Terraform state for the DevSync EKS learning project.
 
-## Why bootstrap uses local state first
+## Why bootstrap starts with local state
 
-The S3 backend bucket must exist before Terraform can initialize an S3 backend. Therefore, this first configuration intentionally starts with Terraform's default local state. After the bucket is created and verified, we will add the S3 backend configuration and migrate this bootstrap state into the bucket.
+The S3 backend bucket must exist before Terraform can initialize an S3 backend. Therefore, the first bootstrap apply uses Terraform's default local state. Once the bucket exists, the local bootstrap state must be migrated into S3.
 
 ## Resources created
 
@@ -16,7 +16,7 @@ The S3 backend bucket must exist before Terraform can initialize an S3 backend. 
 
 The bucket has Terraform's `prevent_destroy` lifecycle protection.
 
-## Apply
+## Initial creation
 
 Run these commands from this directory:
 
@@ -29,6 +29,24 @@ terraform apply
 
 The AWS profile and region default to `stack-of-dreams` and `ap-southeast-2`.
 
-After applying, record the `state_bucket_name` output. We will use it to configure the S3 backend and migrate the local bootstrap state.
+## Migrate bootstrap state to S3
 
-**Do not commit local state files or any state backups to Git.**
+After the bucket has been created successfully, initialize the S3 backend using the committed backend configuration:
+
+```bash
+terraform init -migrate-state -backend-config=backend.hcl
+```
+
+When Terraform asks whether to copy the existing local state to the new S3 backend, confirm the migration. Verify that initialization completes successfully before continuing.
+
+The state object is stored at:
+
+```
+s3://eks-project-tfstate-307305050219-ap-southeast-2/bootstrap/terraform.tfstate
+```
+
+## Important
+
+- Do not commit local state files, state backups, plan files, credentials, or local variable files containing secrets.
+- The backend configuration contains only non-secret settings. AWS credentials continue to come from the local AWS CLI profile.
+- Keep this bucket; it stores the state used to manage the infrastructure.
