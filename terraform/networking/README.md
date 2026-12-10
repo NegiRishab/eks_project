@@ -47,7 +47,7 @@ If this directory was previously initialized with a different backend configurat
 
 The state object is stored at:
 
-    s3://eks-project-tfstate-2026-a7f3c9d2/networking/terraform.tfstate
+    s3://eks-project-tfstate-307305050219-ap-southeast-2/networking/terraform.tfstate
 
 ## Validate and deploy
 
