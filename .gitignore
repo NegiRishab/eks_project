@@ -1,0 +1,22 @@
+# Terraform working directory
+**/.terraform/*
+
+# Terraform state and backups
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+
+# Terraform plans and crash logs
+*.tfplan
+crash.log
+crash.*.log
+
+# Local variable files may contain sensitive values
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+
+# Local credentials and environment files
+.aws/
+.env
+.env.*
