@@ -1,10 +1,12 @@
 # Terraform State Bucket Bootstrap
 
-This configuration creates the S3 bucket that stores Terraform state for the DevSync EKS learning project.
+This root module creates the S3 bucket used as the remote Terraform backend for the rest of the DevSync EKS infrastructure.
 
-## Why bootstrap starts with local state
+## State strategy
 
-The S3 backend bucket must exist before Terraform can initialize an S3 backend. Therefore, the first bootstrap apply uses Terraform's default local state. Once the bucket exists, the local bootstrap state must be migrated into S3.
+**Bootstrap intentionally uses Terraform's default local backend.** It creates the S3 bucket that other Terraform roots need, so configuring that same bucket as its own backend would create a bootstrap dependency/circular setup.
+
+Keep the bootstrap state file (terraform.tfstate) and its backup secure, encrypted, and outside Git. Never commit state files. For a larger production platform, manage this foundational state in a separately provisioned, centrally managed backend.
 
 ## Resources created
 
@@ -14,39 +16,32 @@ The S3 backend bucket must exist before Terraform can initialize an S3 backend. 
 - S3 Block Public Access
 - Bucket-owner-enforced object ownership
 
-The bucket has Terraform's `prevent_destroy` lifecycle protection.
+The bucket has Terraform's prevent_destroy lifecycle protection.
 
 ## Initial creation
 
 Run these commands from this directory:
 
-```bash
-terraform init
-terraform validate
-terraform plan
-terraform apply
-```
+    terraform init
+    terraform fmt -check
+    terraform validate
+    terraform plan
 
-The AWS profile and region default to `stack-of-dreams` and `ap-southeast-2`.
+Review the plan carefully, then create the bucket:
 
-## Migrate bootstrap state to S3
+    terraform apply
 
-After the bucket has been created successfully, initialize the S3 backend using the committed backend configuration:
+The AWS profile and region default to stack-of-dreams and ap-southeast-2.
 
-```bash
-terraform init -migrate-state -backend-config=backend.hcl
-```
+## Verify the remote-state bucket
 
-When Terraform asks whether to copy the existing local state to the new S3 backend, confirm the migration. Verify that initialization completes successfully before continuing.
+After apply, confirm the bucket exists and that versioning and encryption are enabled. The networking root will use this bucket with its own independent state key:
 
-The state object is stored at:
-
-```
-s3://eks-project-tfstate-307305050219-ap-southeast-2/bootstrap/terraform.tfstate
-```
+    s3://eks-project-tfstate-307305050219-ap-southeast-2/networking/terraform.tfstate
 
 ## Important
 
 - Do not commit local state files, state backups, plan files, credentials, or local variable files containing secrets.
-- The backend configuration contains only non-secret settings. AWS credentials continue to come from the local AWS CLI profile.
-- Keep this bucket; it stores the state used to manage the infrastructure.
+- The bucket name and backend settings are not credentials. AWS credentials continue to come from the local AWS CLI profile.
+- Keep this bucket; it stores the remote state used to manage the networking and EKS infrastructure.
+- Do not destroy this bucket while any Terraform root still uses it as a backend.
