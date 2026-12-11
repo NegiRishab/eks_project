@@ -42,9 +42,29 @@ module "eks" {
     "scheduler"
   ]
 
-  # This phase deliberately creates no worker nodes or add-ons.
-  eks_managed_node_groups = {}
-  addons                = {}
+  # Managed EC2 worker nodes run in the existing private subnets.
+  eks_managed_node_groups = {
+    devsync-workers = {
+      name           = "devsync-eks-workers"
+      subnet_ids     = data.terraform_remote_state.networking.outputs.private_subnet_ids
+      instance_types = ["t3.medium"]
+      capacity_type  = "ON_DEMAND"
+      ami_type       = "AL2023_x86_64_STANDARD"
+      disk_size      = 30
+
+      min_size     = 2
+      desired_size = 2
+      max_size     = 3
+
+      labels = {
+        role        = "worker"
+        environment = "learning"
+      }
+    }
+  }
+
+  # Add-ons will be configured in the next phase.
+  addons = {}
 
   tags = {
     Project     = "DevSync-EKS"
