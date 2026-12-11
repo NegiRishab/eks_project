@@ -47,7 +47,7 @@ module "eks" {
     devsync-workers = {
       name           = "devsync-eks-workers"
       subnet_ids     = data.terraform_remote_state.networking.outputs.private_subnet_ids
-      instance_types = ["t3.large"]
+      instance_types = ["m7i-flex.large"]
       capacity_type  = "ON_DEMAND"
       ami_type       = "AL2023_x86_64_STANDARD"
       disk_size      = 30
