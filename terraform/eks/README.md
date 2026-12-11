@@ -8,16 +8,16 @@ nodes, and the AWS-managed Kubernetes add-ons.
 - EKS cluster: `devsync-eks`
 - Kubernetes control plane operated by AWS
 - Existing VPC: `10.30.0.0/16`, across two Availability Zones
-- Worker nodes: two On-Demand `m7i-flex.large` EC2 instances in private subnets
-- Worker root volumes: 30 GiB each
-- Node group desired/minimum/maximum: 2 / 2 / 3
+- Worker nodes: one On-Demand `m7i-flex.large` EC2 instance initially, in the private subnets across two AZs
+- Worker root volume: 30 GiB
+- Node group desired/minimum/maximum: 1 / 1 / 2
 - Kubernetes API private endpoint enabled
 - Kubernetes API public endpoint enabled but restricted to trusted IPv4 CIDRs
 - Cluster-creator administrator access is granted through an EKS access entry
 - Control-plane API, audit, authenticator, controller-manager, and scheduler
   logs are enabled in CloudWatch
 
-## Kubernetes add-ons
+## Worker sizing and DevSync pod fit\n\nThe initial worker is `m7i-flex.large` (2 vCPU, 8 GiB RAM). Current application pod requests across the three Deployments, MongoDB, and Redis total approximately 1.25 vCPU and 1.75 GiB RAM before Kubernetes system pods and DaemonSets. This is a moderate single-node learning configuration, not an HA design. Keep the application replica counts at two for backend/chat/frontend; Kubernetes can schedule both replicas on the same worker. If pods remain Pending or the node becomes resource constrained, increase desired size to two and re-check capacity.\n\nThe AWS EC2 instance-type `free-tier-eligible` flag is only an instance-family/size eligibility signal. It does not confirm account-level entitlement, remaining credits, or that EKS, EBS, NAT Gateway, public IPv4, or CloudWatch charges are covered.\n\n## Kubernetes add-ons
 
 The cluster uses EKS-managed add-ons. Terraform sets `most_recent = true`
 so EKS selects a compatible current add-on version for the cluster's
@@ -123,7 +123,7 @@ kubectl get deployments -n kube-system
 
 Expected observations:
 
-- Two worker nodes should report `Ready`.
+- One worker node should report `Ready` initially. A second node can be added by increasing desired size when workload testing requires it.
 - `aws-node` runs as a DaemonSet for VPC CNI on each worker.
 - `kube-proxy` runs as a DaemonSet on each worker.
 - CoreDNS runs as a Deployment in `kube-system`.
