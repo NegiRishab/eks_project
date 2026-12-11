@@ -89,10 +89,10 @@ terraform validate
 terraform plan -var='cluster_endpoint_public_access_cidrs=["YOUR_PUBLIC_IP/32"]'
 ```
 
-Review the plan. It should add the five EKS-managed add-ons without replacing
-the existing cluster or worker node group. If Terraform proposes to destroy
-or replace the cluster, VPC, or node group unexpectedly, stop and review the
-plan before applying.
+Review the plan carefully. It should create the EKS control plane, managed
+node group, IAM role, and add-ons on a clean deployment. If Terraform proposes
+to replace or destroy networking resources, stop and review the plan before
+applying.
 
 After reviewing the plan:
 
@@ -136,8 +136,8 @@ cluster version and configuration.
 
 - EKS has a per-cluster hourly charge, separate from EC2 worker-node, NAT
   Gateway, data-transfer, and CloudWatch Logs costs.
-- Two `m7i-flex.large` On-Demand workers and the NAT Gateway continue to incur
-  charges while running.
+- The initial `m7i-flex.large` On-Demand worker and the NAT Gateway continue to incur
+  charges while running. A second worker is only provisioned if desired capacity is raised.
 - The public API endpoint is restricted to the supplied CIDR; never open it
   to `0.0.0.0/0`.
 - Worker nodes are in private subnets and use the existing NAT Gateway for
