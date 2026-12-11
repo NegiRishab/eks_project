@@ -15,10 +15,6 @@ module "eks" {
   source  = "terraform-aws-modules/eks/aws"
   version = "21.30.2"
 
-  # Ensure the EBS CSI Pod Identity role has its AWS policy attached before
-  # EKS creates the managed add-on and its association.
-  depends_on = [aws_iam_role_policy_attachment.ebs_csi_driver]
-
   name = var.cluster_name
 
   # Use the existing VPC and private subnets created in Phase 1.
@@ -82,13 +78,6 @@ module "eks" {
     eks-pod-identity-agent = {
       most_recent = true
     }
-    aws-ebs-csi-driver = {
-      most_recent = true
-      pod_identity_association = [{
-        role_arn        = aws_iam_role.ebs_csi_driver.arn
-        service_account = "ebs-csi-controller-sa"
-      }]
-    }
   }
 
   tags = {
@@ -127,4 +116,21 @@ resource "aws_iam_role" "ebs_csi_driver" {
 resource "aws_iam_role_policy_attachment" "ebs_csi_driver" {
   role       = aws_iam_role.ebs_csi_driver.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy"
+}
+
+# Keep this add-on outside the EKS module. A module-wide depends_on would
+# defer the module's internal AWS identity/partition data sources until apply,
+# making managed-node-group count expressions unknown during planning.
+# The cluster reference orders this add-on after cluster creation, while the
+# explicit dependency waits only for the CSI role policy attachment.
+resource "aws_eks_addon" "ebs_csi_driver" {
+  cluster_name = module.eks.cluster_name
+  addon_name   = "aws-ebs-csi-driver"
+
+  pod_identity_association {
+    role_arn        = aws_iam_role.ebs_csi_driver.arn
+    service_account = "ebs-csi-controller-sa"
+  }
+
+  depends_on = [aws_iam_role_policy_attachment.ebs_csi_driver]
 }
