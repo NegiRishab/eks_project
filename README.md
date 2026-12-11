@@ -62,4 +62,4 @@ Directories will be added as each phase is implemented.
 
 ## Status
 
-Repository initialized. Infrastructure and application deployment have not started yet.
+The VPC, EKS control plane, managed worker node group, and core EKS add-ons have been provisioned through Terraform. Initial Kubernetes manifests are being added for the DevSync namespace and stateless Redis workload. Worker-node readiness must be verified before application deployment.
