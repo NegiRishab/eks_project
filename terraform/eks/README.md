@@ -8,7 +8,7 @@ nodes, and the AWS-managed Kubernetes add-ons.
 - EKS cluster: `devsync-eks`
 - Kubernetes control plane operated by AWS
 - Existing VPC: `10.30.0.0/16`, across two Availability Zones
-- Worker nodes: two On-Demand `t3.large` EC2 instances in private subnets
+- Worker nodes: two On-Demand `m7i-flex.large` EC2 instances in private subnets
 - Worker root volumes: 30 GiB each
 - Node group desired/minimum/maximum: 2 / 2 / 3
 - Kubernetes API private endpoint enabled
@@ -136,7 +136,7 @@ cluster version and configuration.
 
 - EKS has a per-cluster hourly charge, separate from EC2 worker-node, NAT
   Gateway, data-transfer, and CloudWatch Logs costs.
-- Two `t3.large` On-Demand workers and the NAT Gateway continue to incur
+- Two `m7i-flex.large` On-Demand workers and the NAT Gateway continue to incur
   charges while running.
 - The public API endpoint is restricted to the supplied CIDR; never open it
   to `0.0.0.0/0`.
