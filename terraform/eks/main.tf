@@ -15,6 +15,10 @@ module "eks" {
   source  = "terraform-aws-modules/eks/aws"
   version = "21.30.2"
 
+  # Ensure the EBS CSI Pod Identity role has its AWS policy attached before
+  # EKS creates the managed add-on and its association.
+  depends_on = [aws_iam_role_policy_attachment.ebs_csi_driver]
+
   name = var.cluster_name
 
   # Use the existing VPC and private subnets created in Phase 1.
