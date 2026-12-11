@@ -48,3 +48,72 @@ variable "cluster_endpoint_public_access_cidrs" {
     error_message = "Provide one or more unique, valid IPv4 CIDRs. Do not allow 0.0.0.0/0; use your trusted public IP with a /32 mask."
   }
 }
+
+// Managed worker node group sizing. One m7i-flex.large is the moderate
+// starting point for the current DevSync pod requests; max_size=2 allows
+// manual/automatic expansion later without paying for a second node by default.
+variable "worker_instance_type" {
+  description = "EC2 instance type for the EKS managed worker node group."
+  type        = string
+  default     = "m7i-flex.large"
+
+  validation {
+    condition     = contains(["m7i-flex.large", "c7i-flex.large", "t3.small", "t3.micro", "t4g.micro"], var.worker_instance_type)
+    error_message = "Choose a reviewed worker instance type from the supported learning configuration."
+  }
+}
+
+variable "worker_disk_size" {
+  description = "Worker node root EBS volume size in GiB."
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.worker_disk_size >= 20 && var.worker_disk_size <= 100
+    error_message = "worker_disk_size must be between 20 and 100 GiB."
+  }
+}
+
+variable "worker_min_size" {
+  description = "Minimum number of managed worker nodes."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.worker_min_size >= 1
+    error_message = "worker_min_size must be at least 1."
+  }
+}
+
+variable "worker_desired_size" {
+  description = "Initial desired number of managed worker nodes."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.worker_desired_size >= 1
+    error_message = "worker_desired_size must be at least 1."
+  }
+}
+
+variable "worker_max_size" {
+  description = "Maximum number of managed worker nodes."
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.worker_max_size >= var.worker_desired_size && var.worker_max_size >= var.worker_min_size
+    error_message = "worker_max_size must be greater than or equal to both min and desired sizes."
+  }
+}
+
+variable "control_plane_log_retention_days" {
+  description = "CloudWatch retention period for EKS control-plane logs."
+  type        = number
+  default     = 7
+
+  validation {
+    condition     = contains([1, 3, 5, 7, 14, 30, 60, 90], var.control_plane_log_retention_days)
+    error_message = "Choose a supported short retention period for the learning cluster."
+  }
+}
