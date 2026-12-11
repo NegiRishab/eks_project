@@ -68,7 +68,7 @@ module "eks" {
   }
 
   # AWS-managed Kubernetes add-ons. The EBS CSI driver uses EKS Pod
-  # Identity, enabled by the already-installed Pod Identity Agent.
+  # Identity, enabled by the EKS Pod Identity Agent add-on.
   addons = {
     vpc-cni = {
       most_recent = true
@@ -91,8 +91,15 @@ module "eks" {
     }
   }
 
+  tags = {
+    Project     = "DevSync-EKS"
+    Environment = "learning"
+    ManagedBy   = "Terraform"
+  }
+}
+
 # EBS CSI controller permissions via EKS Pod Identity.
-# This role has no dependency on the EKS module, avoiding a module cycle.
+# This role is created outside the EKS module to avoid a dependency cycle.
 resource "aws_iam_role" "ebs_csi_driver" {
   name = "${var.cluster_name}-ebs-csi-driver"
 
@@ -120,11 +127,4 @@ resource "aws_iam_role" "ebs_csi_driver" {
 resource "aws_iam_role_policy_attachment" "ebs_csi_driver" {
   role       = aws_iam_role.ebs_csi_driver.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy"
-}
-
-  tags = {
-    Project     = "DevSync-EKS"
-    Environment = "learning"
-    ManagedBy   = "Terraform"
-  }
 }
