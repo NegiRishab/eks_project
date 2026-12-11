@@ -58,5 +58,14 @@ kubectl create secret generic devsync-secrets \
   --from-literal=ELASTIC_EMAIL_FROM="$ELASTIC_EMAIL_FROM" \
   --dry-run=client -o yaml | kubectl apply -f -
 
+# Environment variables sourced from a Secret are read when a container starts.
+# Restart existing app deployments so changed URLs/credentials take effect.
+for deployment in backend chat; do
+  if kubectl get deployment "$deployment" --namespace devsync >/dev/null 2>&1; then
+    kubectl rollout restart "deployment/$deployment" --namespace devsync
+  fi
+done
+
 echo "Updated Secret devsync-secrets in namespace devsync."
+echo "Existing backend/chat deployments were asked to restart so they load the new values."
 echo "The Secret contains credentials and application environment values; do not print or commit it."
