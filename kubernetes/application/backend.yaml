@@ -63,9 +63,15 @@ spec:
                   name: devsync-secrets
                   key: PUBLIC_FRONTEND_URL
             - name: JWT_EXPIRES_IN_HOURS
-              value: "24"
+              valueFrom:
+                secretKeyRef:
+                  name: devsync-secrets
+                  key: JWT_EXPIRES_IN_HOURS
             - name: JWT_REFRESH_EXPIRES_IN_DAYS
-              value: "7"
+              valueFrom:
+                secretKeyRef:
+                  name: devsync-secrets
+                  key: JWT_REFRESH_EXPIRES_IN_DAYS
             - name: CLOUDINARY_CLOUD_NAME
               valueFrom:
                 secretKeyRef:
