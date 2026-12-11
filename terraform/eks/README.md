@@ -11,9 +11,12 @@ This Terraform root creates the Amazon EKS control plane for DevSync using the V
 - Kubernetes API public endpoint enabled but restricted to explicitly supplied trusted IPv4 CIDRs
 - EKS access-entry authentication with cluster-creator administrator access
 - CloudWatch control-plane logs: API, audit, authenticator, controller manager, and scheduler
-- No worker nodes or cluster add-ons in this phase
+- EKS managed node group with two `t3.large` On-Demand worker instances
+- Worker nodes deployed into the two existing private subnets
+- 30 GiB root volume per worker node
+- Desired capacity of 2 nodes, minimum 2 and maximum 3
 
-The EKS control plane is operated by AWS. The managed node group (EC2 worker nodes) is a separate phase and will be added after the control plane is healthy.
+The EKS control plane is operated by AWS. The managed node group provisions and manages the EC2 worker nodes that run Kubernetes pods. The node group uses two `t3.large` instances (2 vCPU and 8 GiB RAM each) across the private subnets, with On-Demand capacity and a 30 GiB root volume per node. Desired capacity is 2, minimum 2, maximum 3. The maximum is a configured scaling limit; it does not automatically add a third node without a scaling mechanism or a change to desired capacity.
 
 ## State and networking dependency
 
@@ -48,7 +51,7 @@ terraform validate
 terraform plan -var='cluster_endpoint_public_access_cidrs=["YOUR_PUBLIC_IP/32"]'
 ```
 
-Replace `YOUR_PUBLIC_IP` with the address returned above. Review the plan carefully. It should create the EKS control plane and its supporting IAM, security, and logging resources, but no EC2 worker nodes.
+Replace `YOUR_PUBLIC_IP` with the address returned above. Review the plan carefully. It should create the EKS control plane and its supporting IAM, security, and logging resources, including the managed node group and its two EC2 worker nodes.
 
 Only after reviewing the plan, apply:
 
@@ -62,5 +65,5 @@ terraform output
 - EKS has a per-cluster hourly charge, separate from EC2 worker-node, NAT Gateway, data-transfer, and CloudWatch Logs costs.
 - The NAT Gateway from Phase 1 remains billable while running.
 - The public API endpoint is restricted to the operator's supplied CIDR; do not replace it with `0.0.0.0/0`.
-- The cluster uses both private and public API endpoint access. Worker nodes will be placed in private subnets in the next phase.
+- The cluster uses both private and public API endpoint access. Worker nodes are placed in the existing private subnets. They use the existing NAT Gateway for outbound access where required.
 - Keep Terraform state, plan files, credentials, and local variable files out of Git.
