@@ -1,22 +1,57 @@
-# Phase 2 — EKS Control Plane
+# DevSync EKS — Control Plane, Worker Nodes, Add-ons, and Access
 
-This Terraform root creates the Amazon EKS control plane for DevSync using the VPC provisioned in Phase 1.
+This Terraform root manages the DevSync EKS cluster, its managed EC2 worker
+nodes, and the AWS-managed Kubernetes add-ons.
 
-## Resources and design
+## Architecture
 
-- EKS cluster named `devsync-eks`
-- EKS control-plane network interfaces placed in the two existing private subnets
-- Existing VPC: `10.30.0.0/16`
-- Kubernetes API private endpoint enabled for in-VPC access
-- Kubernetes API public endpoint enabled but restricted to explicitly supplied trusted IPv4 CIDRs
-- EKS access-entry authentication with cluster-creator administrator access
-- CloudWatch control-plane logs: API, audit, authenticator, controller manager, and scheduler
-- EKS managed node group with two `t3.large` On-Demand worker instances
-- Worker nodes deployed into the two existing private subnets
-- 30 GiB root volume per worker node
-- Desired capacity of 2 nodes, minimum 2 and maximum 3
+- EKS cluster: `devsync-eks`
+- Kubernetes control plane operated by AWS
+- Existing VPC: `10.30.0.0/16`, across two Availability Zones
+- Worker nodes: two On-Demand `t3.large` EC2 instances in private subnets
+- Worker root volumes: 30 GiB each
+- Node group desired/minimum/maximum: 2 / 2 / 3
+- Kubernetes API private endpoint enabled
+- Kubernetes API public endpoint enabled but restricted to trusted IPv4 CIDRs
+- Cluster-creator administrator access is granted through an EKS access entry
+- Control-plane API, audit, authenticator, controller-manager, and scheduler
+  logs are enabled in CloudWatch
 
-The EKS control plane is operated by AWS. The managed node group provisions and manages the EC2 worker nodes that run Kubernetes pods. The node group uses two `t3.large` instances (2 vCPU and 8 GiB RAM each) across the private subnets, with On-Demand capacity and a 30 GiB root volume per node. Desired capacity is 2, minimum 2, maximum 3. The maximum is a configured scaling limit; it does not automatically add a third node without a scaling mechanism or a change to desired capacity.
+## Kubernetes add-ons
+
+The cluster uses EKS-managed add-ons. Terraform sets `most_recent = true`
+so EKS selects a compatible current add-on version for the cluster's
+Kubernetes version.
+
+| Add-on | Responsibility |
+|---|---|
+| `vpc-cni` | Assigns VPC IP addresses to pods and configures pod networking. |
+| `coredns` | Provides in-cluster DNS so workloads can resolve Kubernetes Services by name. |
+| `kube-proxy` | Programs node-level network rules used for Kubernetes Service traffic. |
+| `eks-pod-identity-agent` | Runs the node agent that supports EKS Pod Identity credential delivery to pods. |
+
+These are cluster infrastructure components, not application workloads.
+The VPC CNI, CoreDNS, and kube-proxy add-ons are foundational for normal
+pod networking, service discovery, and Service traffic. Pod Identity Agent
+is installed now so later AWS-integrated workloads can use EKS Pod Identity.
+
+The worker node IAM role supplies the permissions needed by the VPC CNI in
+this learning configuration. For production designs, consider assigning
+CNI permissions to a dedicated role for the CNI service account rather than
+leaving them on the node role.
+
+## Authentication and authorization
+
+EKS authentication verifies the AWS identity used by the operator. Kubernetes
+authorization then determines what that identity may do in the cluster.
+
+This cluster uses `API_AND_CONFIG_MAP` authentication mode and enables
+cluster-creator administrator permissions. The AWS identity that created the
+cluster receives an EKS access entry with cluster-admin permissions.
+
+Do not share AWS access keys or Kubernetes tokens. To grant another operator
+access, create a deliberate EKS access entry for that person's or role's
+AWS IAM principal and assign only the access policy they need.
 
 ## State and networking dependency
 
@@ -24,11 +59,13 @@ This root stores its state at:
 
 `s3://eks-project-tfstate-307305050219-ap-southeast-2/eks/terraform.tfstate`
 
-It reads the VPC ID and private subnet IDs from the networking root's remote state:
+It reads the VPC ID and private subnet IDs from the networking root's remote
+state:
 
 `s3://eks-project-tfstate-307305050219-ap-southeast-2/networking/terraform.tfstate`
 
-Do not destroy the networking root while this EKS cluster or any dependent resources exist.
+Do not destroy the networking root while this EKS cluster or dependent
+resources exist.
 
 ## API endpoint access
 
@@ -38,9 +75,10 @@ Before planning, obtain your current public IPv4 address:
 curl -4 https://checkip.amazonaws.com
 ```
 
-Pass that address as a single-host CIDR (/32). This avoids exposing the Kubernetes API endpoint to the entire internet. If your public IP changes, update the CIDR and apply the change.
+Pass that address as a single-host CIDR (/32). This keeps the public Kubernetes
+API endpoint restricted. If your public IP changes, update the CIDR.
 
-## Initialize, validate, and plan
+## Initialize, validate, plan, and apply
 
 Run from this directory:
 
@@ -51,19 +89,58 @@ terraform validate
 terraform plan -var='cluster_endpoint_public_access_cidrs=["YOUR_PUBLIC_IP/32"]'
 ```
 
-Replace `YOUR_PUBLIC_IP` with the address returned above. Review the plan carefully. It should create the EKS control plane and its supporting IAM, security, and logging resources, including the managed node group and its two EC2 worker nodes.
+Review the plan. It should add the four EKS-managed add-ons without replacing
+the existing cluster or worker node group. If Terraform proposes to destroy
+or replace the cluster, VPC, or node group unexpectedly, stop and review the
+plan before applying.
 
-Only after reviewing the plan, apply:
+After reviewing the plan:
 
 ```bash
 terraform apply -var='cluster_endpoint_public_access_cidrs=["YOUR_PUBLIC_IP/32"]'
 terraform output
 ```
 
+## Connect kubectl to the cluster
+
+Configure kubeconfig using the same AWS profile and region:
+
+```bash
+aws eks update-kubeconfig \
+  --region ap-southeast-2 \
+  --name devsync-eks \
+  --profile stack-of-dreams
+```
+
+Verify access and worker nodes:
+
+```bash
+kubectl get nodes -o wide
+kubectl get pods -n kube-system -o wide
+kubectl get daemonsets -n kube-system
+kubectl get deployments -n kube-system
+```
+
+Expected observations:
+
+- Two worker nodes should report `Ready`.
+- `aws-node` runs as a DaemonSet for VPC CNI on each worker.
+- `kube-proxy` runs as a DaemonSet on each worker.
+- CoreDNS runs as a Deployment in `kube-system`.
+- The EKS Pod Identity Agent runs as a DaemonSet when enabled and healthy.
+
+Use the actual output as the source of truth; pod replica counts can vary by
+cluster version and configuration.
+
 ## Cost and security notes
 
-- EKS has a per-cluster hourly charge, separate from EC2 worker-node, NAT Gateway, data-transfer, and CloudWatch Logs costs.
-- The NAT Gateway from Phase 1 remains billable while running.
-- The public API endpoint is restricted to the operator's supplied CIDR; do not replace it with `0.0.0.0/0`.
-- The cluster uses both private and public API endpoint access. Worker nodes are placed in the existing private subnets. They use the existing NAT Gateway for outbound access where required.
-- Keep Terraform state, plan files, credentials, and local variable files out of Git.
+- EKS has a per-cluster hourly charge, separate from EC2 worker-node, NAT
+  Gateway, data-transfer, and CloudWatch Logs costs.
+- Two `t3.large` On-Demand workers and the NAT Gateway continue to incur
+  charges while running.
+- The public API endpoint is restricted to the supplied CIDR; never open it
+  to `0.0.0.0/0`.
+- Worker nodes are in private subnets and use the existing NAT Gateway for
+  outbound access where required.
+- Keep Terraform state, plan files, credentials, and local variable files
+  out of Git.
