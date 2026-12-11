@@ -58,7 +58,7 @@ variable "worker_instance_type" {
   default     = "m7i-flex.large"
 
   validation {
-    condition     = contains(["m7i-flex.large", "c7i-flex.large", "t3.small", "t3.micro", "t4g.micro"], var.worker_instance_type)
+    condition     = contains(["m7i-flex.large", "c7i-flex.large", "t3.small", "t3.micro"], var.worker_instance_type)
     error_message = "Choose a reviewed worker instance type from the supported learning configuration."
   }
 }
