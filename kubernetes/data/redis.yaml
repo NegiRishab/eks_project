@@ -7,8 +7,8 @@ metadata:
     app.kubernetes.io/name: redis
     app.kubernetes.io/part-of: devsync
 spec:
-  # A single Redis instance is intentional: independent replicas would not
-  # share cache contents and would not provide Redis replication.
+  # One shared Redis endpoint for backend and chat. Independent replicas
+  # would not share cache keys or Pub/Sub messages.
   replicas: 1
   strategy:
     type: Recreate
@@ -21,43 +21,36 @@ spec:
         app.kubernetes.io/name: redis
         app.kubernetes.io/part-of: devsync
     spec:
-      terminationGracePeriodSeconds: 30
+      terminationGracePeriodSeconds: 20
       containers:
         - name: redis
           image: redis:7.4-alpine
           imagePullPolicy: IfNotPresent
+          command: ["sh", "-c"]
           args:
-            - redis-server
-            - --save
-            - ""
-            - --appendonly
-            - "no"
-            - --maxmemory
-            - 192mb
-            - --maxmemory-policy
-            - allkeys-lru
+            - exec redis-server --requirepass "$REDIS_PASSWORD" --save "" --appendonly no --maxmemory 192mb --maxmemory-policy allkeys-lru
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: devsync-secrets
+                  key: REDIS_PASSWORD
           ports:
             - name: redis
               containerPort: 6379
               protocol: TCP
           readinessProbe:
             exec:
-              command:
-                - redis-cli
-                - ping
+              command: ["sh", "-c", 'redis-cli -a "$REDIS_PASSWORD" ping | grep -q PONG']
             initialDelaySeconds: 5
             periodSeconds: 5
-            timeoutSeconds: 2
-            failureThreshold: 3
+            timeoutSeconds: 3
           livenessProbe:
             exec:
-              command:
-                - redis-cli
-                - ping
+              command: ["sh", "-c", 'redis-cli -a "$REDIS_PASSWORD" ping | grep -q PONG']
             initialDelaySeconds: 15
             periodSeconds: 10
-            timeoutSeconds: 2
-            failureThreshold: 3
+            timeoutSeconds: 3
           resources:
             requests:
               cpu: 100m
@@ -68,11 +61,7 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
-              drop:
-                - ALL
-            runAsNonRoot: true
-            runAsUser: 999
-            runAsGroup: 999
+              drop: ["ALL"]
 ---
 apiVersion: v1
 kind: Service
