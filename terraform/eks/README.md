@@ -28,7 +28,7 @@ Kubernetes version.
 | `vpc-cni` | Assigns VPC IP addresses to pods and configures pod networking. |
 | `coredns` | Provides in-cluster DNS so workloads can resolve Kubernetes Services by name. |
 | `kube-proxy` | Programs node-level network rules used for Kubernetes Service traffic. |
-| `eks-pod-identity-agent` | Runs the node agent that supports EKS Pod Identity credential delivery to pods. |
+| `eks-pod-identity-agent` | Runs the node agent that supports EKS Pod Identity credential delivery to pods. |\n| `aws-ebs-csi-driver` | Provisions and attaches EBS volumes for Kubernetes PersistentVolumes, using Pod Identity for AWS permissions. |
 
 These are cluster infrastructure components, not application workloads.
 The VPC CNI, CoreDNS, and kube-proxy add-ons are foundational for normal
@@ -89,7 +89,7 @@ terraform validate
 terraform plan -var='cluster_endpoint_public_access_cidrs=["YOUR_PUBLIC_IP/32"]'
 ```
 
-Review the plan. It should add the four EKS-managed add-ons without replacing
+Review the plan. It should add the five EKS-managed add-ons without replacing
 the existing cluster or worker node group. If Terraform proposes to destroy
 or replace the cluster, VPC, or node group unexpectedly, stop and review the
 plan before applying.
