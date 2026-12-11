@@ -19,6 +19,7 @@ variable "cluster_name" {
 variable "cluster_endpoint_public_access_cidrs" {
   description = "Public IPv4 CIDR ranges allowed to reach the Kubernetes API endpoint. Supply your current public IP as a /32."
   type        = list(string)
+  default     = ["122.183.58.214/32"]
 
   validation {
     condition     = length(var.cluster_endpoint_public_access_cidrs) > 0 && alltrue([for cidr in var.cluster_endpoint_public_access_cidrs : can(cidrhost(cidr, 0))])
