@@ -27,8 +27,8 @@ module "eks" {
   endpoint_public_access       = true
   endpoint_public_access_cidrs = var.cluster_endpoint_public_access_cidrs
 
-  # Grant the identity that creates the cluster cluster-admin access through
-  # an EKS access entry. No long-lived Kubernetes token is stored in Terraform.
+  # The identity that creates the cluster receives cluster-admin access
+  # through an EKS access entry. No long-lived Kubernetes token is stored.
   enable_cluster_creator_admin_permissions = true
   authentication_mode                      = "API_AND_CONFIG_MAP"
 
@@ -63,8 +63,22 @@ module "eks" {
     }
   }
 
-  # Add-ons will be configured in the next phase.
-  addons = {}
+  # AWS-managed Kubernetes add-ons. EKS selects the newest versions that
+  # are compatible with this cluster's Kubernetes version.
+  addons = {
+    vpc-cni = {
+      most_recent = true
+    }
+    coredns = {
+      most_recent = true
+    }
+    kube-proxy = {
+      most_recent = true
+    }
+    eks-pod-identity-agent = {
+      most_recent = true
+    }
+  }
 
   tags = {
     Project     = "DevSync-EKS"
