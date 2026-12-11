@@ -34,7 +34,7 @@ module "eks" {
 
   # Enable control-plane audit and operational logs in CloudWatch.
   create_cloudwatch_log_group = true
-  cluster_enabled_log_types = [
+  enabled_log_types = [
     "api",
     "audit",
     "authenticator",
@@ -44,7 +44,7 @@ module "eks" {
 
   # This phase deliberately creates no worker nodes or add-ons.
   eks_managed_node_groups = {}
-  cluster_addons          = {}
+  addons                = {}
 
   tags = {
     Project     = "DevSync-EKS"
