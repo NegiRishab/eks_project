@@ -31,7 +31,9 @@ Never commit credentials, kubeconfig files, Terraform state, state backups, or a
 │   └── addons/
 ├── kubernetes/
 │   ├── namespaces/
-│   ├── deployments/
+│   ├── config/
+│   ├── data/
+│   ├── application/
 │   ├── services/
 │   └── ingress/
 ├── docs/
@@ -62,4 +64,4 @@ Directories will be added as each phase is implemented.
 
 ## Status
 
-The VPC, EKS control plane, managed worker node group, and core EKS add-ons have been provisioned through Terraform. Initial Kubernetes manifests are being added for the DevSync namespace and stateless Redis workload. Worker-node readiness must be verified before application deployment.
+The VPC, EKS control plane, managed worker node group, and core EKS add-ons have been provisioned through Terraform. DevSync Kubernetes manifests now define Redis (ephemeral Deployment), MongoDB (single-replica StatefulSet with gp3 EBS PVC), the existing application Deployments/Services, and the RDS migration Job. Worker-node readiness, the EBS CSI add-on, secrets, and the RDS CA ConfigMap must be verified before applying workloads.
