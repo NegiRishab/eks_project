@@ -1,0 +1,43 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: devsync-db-migration
+  namespace: devsync
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migration
+          image: ankit42098/devsync-backend-migrate:sha-46986102dd729ae0fcc4950c74af4ddda67e118f-41198550343-1
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: DB_URL
+              valueFrom:
+                secretKeyRef:
+                  name: devsync-secrets
+                  key: DB_URL
+            - name: NODE_EXTRA_CA_CERTS
+              value: /etc/ssl/certs/rds/global-bundle.pem
+          volumeMounts:
+            - name: rds-ca
+              mountPath: /etc/ssl/certs/rds
+              readOnly: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: rds-ca
+          configMap:
+            name: rds-ca-bundle
+            items:
+              - key: global-bundle.pem
+                path: global-bundle.pem
