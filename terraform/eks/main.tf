@@ -17,9 +17,9 @@ module "eks" {
 
   name = var.cluster_name
 
-  # Pin the Kubernetes version so managed node groups can resolve their
-  # version-dependent data sources during terraform plan.
-  cluster_version = "1.37"
+  # EKS module v21 renamed the input from cluster_version to kubernetes_version.
+  # Kubernetes 1.37 is currently supported by Amazon EKS.
+  kubernetes_version = "1.37"
 
   vpc_id     = data.terraform_remote_state.networking.outputs.vpc_id
   subnet_ids = data.terraform_remote_state.networking.outputs.private_subnet_ids
