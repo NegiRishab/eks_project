@@ -68,6 +68,14 @@ spec:
               app.kubernetes.io/component: database
       affinity:
         podAntiAffinity:
+          # Do not allow two MongoDB data members in the same AZ. This makes
+          # the three-AZ placement a hard requirement, not just a preference.
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: topology.kubernetes.io/zone
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: mongodb
+                  app.kubernetes.io/component: database
           preferredDuringSchedulingIgnoredDuringExecution:
             - weight: 100
               podAffinityTerm:
@@ -75,6 +83,7 @@ spec:
                 labelSelector:
                   matchLabels:
                     app.kubernetes.io/name: mongodb
+                    app.kubernetes.io/component: database
       initContainers:
         # Kubernetes Secret volumes are root-owned/read-only. Copy the keyfile
         # into an emptyDir and set MongoDB's required owner and strict mode.
