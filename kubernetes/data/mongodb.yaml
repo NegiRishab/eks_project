@@ -17,6 +17,20 @@ spec:
       targetPort: mongodb
       protocol: TCP
 ---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: mongodb
+  namespace: devsync
+  labels:
+    app.kubernetes.io/name: mongodb
+    app.kubernetes.io/part-of: devsync
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mongodb
+---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -38,6 +52,7 @@ spec:
         app.kubernetes.io/name: mongodb
         app.kubernetes.io/part-of: devsync
     spec:
+      automountServiceAccountToken: false
       terminationGracePeriodSeconds: 90
       topologySpreadConstraints:
         - maxSkew: 1
