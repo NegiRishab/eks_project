@@ -70,7 +70,7 @@ kubectl apply -f kubernetes/config/configmap.yaml
 Export the real values in your local shell. Generate a single-line keyfile value (MongoDB keyfiles must be tightly permissioned inside each Pod):
 
 ```bash
-export MONGO_REPLICA_SET_KEY="$(openssl rand -base64 756 | tr -d '\\n')"
+export MONGO_REPLICA_SET_KEY="$(openssl rand -base64 756 | tr -d '\n')"
 export DB_URL='postgresql://...'
 export REDIS_PASSWORD='...'
 export MONGO_ROOT_USERNAME='...'
