@@ -49,9 +49,8 @@ variable "cluster_endpoint_public_access_cidrs" {
   }
 }
 
-// Managed worker node group sizing. One m7i-flex.large is the moderate
-// starting point for the current DevSync pod requests; max_size=2 allows
-// manual/automatic expansion later without paying for a second node by default.
+# Three worker nodes allow MongoDB's three data-bearing members to be spread
+# across the three private-subnet Availability Zones.
 variable "worker_instance_type" {
   description = "EC2 instance type for the EKS managed worker node group."
   type        = string
@@ -77,29 +76,29 @@ variable "worker_disk_size" {
 variable "worker_min_size" {
   description = "Minimum number of managed worker nodes."
   type        = number
-  default     = 1
+  default     = 3
 
   validation {
-    condition     = var.worker_min_size >= 1
-    error_message = "worker_min_size must be at least 1."
+    condition     = var.worker_min_size >= 3
+    error_message = "worker_min_size must be at least 3 for the three-zone MongoDB placement."
   }
 }
 
 variable "worker_desired_size" {
   description = "Initial desired number of managed worker nodes."
   type        = number
-  default     = 1
+  default     = 3
 
   validation {
-    condition     = var.worker_desired_size >= 1
-    error_message = "worker_desired_size must be at least 1."
+    condition     = var.worker_desired_size >= 3
+    error_message = "worker_desired_size must be at least 3 for the three-zone MongoDB placement."
   }
 }
 
 variable "worker_max_size" {
   description = "Maximum number of managed worker nodes."
   type        = number
-  default     = 2
+  default     = 4
 
   validation {
     condition     = var.worker_max_size >= var.worker_desired_size && var.worker_max_size >= var.worker_min_size
