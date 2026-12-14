@@ -63,15 +63,20 @@ module "eks" {
 
   addons = {
     vpc-cni = {
-      most_recent = true
+      most_recent   = true
+      before_compute = true
     }
+
+    eks-pod-identity-agent = {
+      most_recent   = true
+      before_compute = true
+    }
+
     coredns = {
       most_recent = true
     }
+
     kube-proxy = {
-      most_recent = true
-    }
-    eks-pod-identity-agent = {
       most_recent = true
     }
   }
