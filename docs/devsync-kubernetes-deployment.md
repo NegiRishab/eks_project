@@ -1,57 +1,105 @@
-# DevSync Kubernetes deployment
+# DevSync EKS deployment
 
-## Workload architecture
+## Application architecture
 
-- Frontend: existing Nginx image, Deployment (2 replicas), ClusterIP Service on port 8080.
-- Main backend: existing NestJS image, Deployment (2 replicas), ClusterIP Service on port 5000.
-- Chat: existing WebSocket image, Deployment (2 replicas), ClusterIP Service on port 4000.
-- Redis: one disposable Redis Deployment, no PVC, RDB snapshots disabled, AOF disabled, authenticated with a Kubernetes Secret.
-- MongoDB: one StatefulSet replica with a 20 GiB gp3 EBS PVC.
+The `deployment/` directory documents the application and its existing EC2 Docker Compose configuration. It is a reference for images, ports, environment variables, and service-to-service communication. Its EC2 private-IP addressing and standalone MongoDB setup are not copied into Kubernetes.
+
+The EKS implementation keeps the same application images and application responsibilities:
+
+- Frontend: existing Nginx image, Deployment with 2 replicas, ClusterIP Service on port 8080.
+- Main backend: existing NestJS image, Deployment with 2 replicas, ClusterIP Service on port 5000. It uses PostgreSQL `DB_URL` and Redis; it does not receive or use `MONGO_URI`.
+- Chat: existing WebSocket image, Deployment with 2 replicas, ClusterIP Service on port 4000. It uses MongoDB `MONGO_URI`, Redis, JWT secret, frontend URL, and the backend service URL.
 - PostgreSQL: existing Amazon RDS instance; no PostgreSQL Pod is deployed.
-- Migration: one-shot Kubernetes Job using the existing migration image.
+- Redis: one disposable Redis Deployment, no PVC, RDB snapshots disabled, AOF disabled, authenticated with a Kubernetes Secret.
+- MongoDB: three data-bearing StatefulSet Pods forming replica set `rs0`; each Pod has its own 20 GiB gp3 EBS PVC.
+- Migration: one-shot Kubernetes Job using the existing migration image and RDS CA bundle.
 
-## Important Redis behavior
+The application images and source code are intentionally unchanged.
 
-Both backend and chat connect to the same Redis Service at redis:6379. The Redis Pod has no persistent volume and does not write RDB/AOF files. Cache contents are disposable and are lost when the Pod is replaced. Do not scale this Deployment to multiple replicas: independent Redis servers do not share keys or Pub/Sub messages. Redis replication/Sentinel/Cluster is a separate design requiring explicit configuration and application/client compatibility.
+## EC2 Compose versus EKS
 
-## MongoDB storage
+The EC2 Compose files currently run MongoDB as a standalone server on the database EC2 host. That Compose URI uses the database host's private IP. It is useful as a reference for the application's MongoDB credentials/database name, but it is not the EKS deployment design.
 
-MongoDB is a StatefulSet with volumeClaimTemplates. Kubernetes creates a PVC named mongodb-data-mongodb-0 and the EBS CSI driver dynamically provisions an EBS volume using StorageClass gp3. The volume survives Pod replacement and normal StatefulSet rescheduling, but it is Availability-Zone-bound and is not a backup. Configure backups separately before treating this as production data.
+In EKS, MongoDB is a three-member replica set. Kubernetes StatefulSet identity plus a headless Service gives each Pod a stable DNS name. The Chat service connects using all three data-member DNS names and the `replicaSet=rs0` option. MongoDB's driver discovers which member is Primary and which are Secondary; applications do not hardcode a Primary Pod IP.
 
-The MongoDB deployment has one replica. A StatefulSet provides stable identity and volume association; it does not automatically create a MongoDB replica set or primary/secondary replication.
+## MongoDB replica set
 
-## EBS CSI driver prerequisite
+The manifest creates:
 
-The EKS managed add-on aws-ebs-csi-driver uses EKS Pod Identity and an IAM role with AmazonEBSCSIDriverPolicy. The EKS Pod Identity Agent is already part of the cluster add-ons. Terraform configures the add-on and role in terraform/eks.
+- StatefulSet: `mongodb`, 3 replicas.
+- Headless Service: `mongodb-headless` (no ClusterIP; stable per-Pod DNS).
+- Replica set name: `rs0`.
+- Members:
+  - `mongodb-0.mongodb-headless.devsync.svc.cluster.local:27017`
+  - `mongodb-1.mongodb-headless.devsync.svc.cluster.local:27017`
+  - `mongodb-2.mongodb-headless.devsync.svc.cluster.local:27017`
+- Storage: one independent 20 GiB encrypted gp3 EBS volume/PVC per member.
+- Authentication: root application credential plus a shared MongoDB keyfile for internal member authentication.
+- PodDisruptionBudget: at least two MongoDB Pods must remain available during voluntary disruptions.
+- Replica-set initialization: `kubernetes/data/mongodb-replica-set-init.yaml` creates the set and waits for one Primary and two Secondaries.
 
-## Secrets: do not commit values
+A StatefulSet alone does not create a replica set. The `--replSet rs0` server option, shared keyfile, and initialization Job are all required. The headless Service is required for stable Pod DNS. There is deliberately no regular `mongodb` ClusterIP Service: Chat connects to the three stable member names so the MongoDB driver can discover replica-set roles.
 
-Export real values in your local shell, then run:
+The Chat URI is generated by `kubernetes/config/create-secrets.sh` and has this shape (credentials are URL-encoded):
+
+```text
+mongodb://<encoded-user>:<encoded-password>@mongodb-0.mongodb-headless.devsync.svc.cluster.local:27017,mongodb-1.mongodb-headless.devsync.svc.cluster.local:27017,mongodb-2.mongodb-headless.devsync.svc.cluster.local:27017/devsync_chat?authSource=admin&replicaSet=rs0&readPreference=secondaryPreferred
+```
+
+Writes go to the Primary. `secondaryPreferred` allows eligible reads to use a Secondary when available; secondary reads can be stale. If the application requires read-after-write consistency, use the driver's primary read preference for those operations.
+
+## EKS placement and storage prerequisites
+
+The three data-bearing members need three AZs and separate persistent volumes. The Terraform defaults are therefore set to three AZs and three worker nodes. MongoDB Pods have a hard topology-spread constraint across `topology.kubernetes.io/zone`; if the cluster does not have schedulable capacity in all three AZs, one or more Pods will remain Pending rather than silently co-locating the replica set.
+
+Each EBS volume is AZ-bound. A volume survives Pod replacement and can reattach to another worker in the same AZ, but it is not a cross-AZ replica or a backup. MongoDB replication provides the cross-AZ data copies. Configure and test backups separately.
+
+If the previous single-Pod standalone MongoDB StatefulSet has already been deployed, its first PVC may contain data and an existing root user. Back up or snapshot that volume before changing the workload. The new StatefulSet keeps the original StatefulSet selector compatible and reuses the ordinal-0 PVC; the official MongoDB image does not recreate the root user when the data directory is already initialized, so keep the existing root credentials or perform a deliberate credential migration. Do not delete the old PVC as part of this change.
+
+The EKS managed add-on `aws-ebs-csi-driver` uses EKS Pod Identity and an IAM role with `AmazonEBSCSIDriverPolicy`. Terraform configures the add-on and role in `terraform/eks`. Confirm the add-on is Active before creating PVCs.
+
+The default networking configuration now creates one NAT Gateway per AZ for resilient private-subnet egress. This increases hourly and data-processing charges. For a lower-cost practice run, set `single_nat_gateway = true` explicitly and accept the reduced egress resilience.
+
+## Secrets: create locally, never commit
+
+Create the namespace and non-sensitive ConfigMap first:
 
 ```bash
 kubectl apply -f kubernetes/namespaces/devsync.yaml
 kubectl apply -f kubernetes/config/configmap.yaml
+```
 
+Export the real values in your local shell. Generate a single-line keyfile value (MongoDB keyfiles must be tightly permissioned inside each Pod):
+
+```bash
+export MONGO_REPLICA_SET_KEY="$(openssl rand -base64 756 | tr -d '\n')"
 export DB_URL='postgresql://...'
 export REDIS_PASSWORD='...'
-export REDIS_URL='redis://:<URL-ENCODED-PASSWORD>@redis:6379'
 export MONGO_ROOT_USERNAME='...'
 export MONGO_ROOT_PASSWORD='...'
-export MONGO_URI='mongodb://<username>:<password>@mongodb:27017/devsync_chat?authSource=admin'
 export JWT_SECRET='...'
 export FRONTEND_URL='https://<your-frontend-host>'
 export PUBLIC_FRONTEND_URL='https://<your-public-frontend-host>'
+```
 
+Then create/update both Kubernetes Secrets:
+
+```bash
 bash kubernetes/config/create-secrets.sh
 ```
 
-If MongoDB credentials contain URI-reserved characters, URL-encode the username and password in MONGO_URI. Likewise URL-encode the Redis password in REDIS_URL. Do not paste credentials into GitHub, chat, shell history, or screenshots. For production, use AWS Secrets Manager with an appropriate secrets integration rather than manually managed Kubernetes Secrets.
+The script URL-encodes the Redis and MongoDB credentials and builds `MONGO_URI` using the three replica-set seed hosts. It creates:
 
-The ConfigMap contains only non-sensitive service names and ports. Kubernetes Secrets are base64-encoded by the API and are not automatically encrypted in Git; never commit a rendered Secret manifest.
+- `devsync-secrets`: application settings, RDS `DB_URL`, Redis URL/password, MongoDB root credentials and Chat `MONGO_URI`, JWT and optional integration values.
+- `mongodb-internal-auth`: the shared keyfile used only by MongoDB members.
+
+The backend Deployment references `DB_URL` and `REDIS_URL`; it does not reference `MONGO_URI` or MongoDB credentials. The Chat Deployment references `MONGO_URI`. The MongoDB StatefulSet consumes root credentials and the internal keyfile.
+
+Do not paste credentials into GitHub, chat, shell history, or screenshots. Kubernetes Secret data is base64-encoded, not automatically encrypted merely because it is a Secret. For a production deployment, use AWS Secrets Manager with a supported EKS secrets integration, enable encryption at rest for Kubernetes Secrets, restrict RBAC access, and rotate credentials.
 
 ## RDS CA bundle
 
-Download the current official AWS RDS global CA bundle to a local file named global-bundle.pem. Create/update the ConfigMap from that local file:
+Download the current official AWS RDS global CA bundle to a local file named `global-bundle.pem`. Create/update the ConfigMap from that local file:
 
 ```bash
 kubectl create configmap rds-ca-bundle \
@@ -62,41 +110,101 @@ kubectl create configmap rds-ca-bundle \
 
 Do not commit the downloaded certificate bundle or a rendered ConfigMap containing it to the repository.
 
-## Apply order
+## Deployment order
 
-Do not apply application manifests until both EKS nodes are Ready, the EBS CSI add-on is Active, and the required Secret and RDS CA ConfigMap exist.
+### 1. Update the infrastructure before deploying MongoDB
+
+The networking Terraform defaults now require three AZs. The EKS managed node group defaults to three worker nodes. Review both Terraform plans carefully before applying them; changing AZ count updates the VPC subnet layout, and increasing worker count increases EC2 cost.
+
+```bash
+# From terraform/networking
+terraform plan
+# Apply only after reviewing the plan
+terraform apply
+
+# Then from terraform/eks
+terraform plan
+# Apply only after reviewing the plan
+terraform apply
+```
+
+Confirm three AZs have worker capacity, all three nodes are Ready, and the EBS CSI add-on is Active:
+
+```bash
+kubectl get nodes -L topology.kubernetes.io/zone
+kubectl get pods -n kube-system | grep ebs-csi
+```
+
+### 2. Create Secrets and storage resources
 
 ```bash
 kubectl apply -f kubernetes/namespaces/devsync.yaml
 kubectl apply -f kubernetes/config/configmap.yaml
+bash kubernetes/config/create-secrets.sh
 kubectl apply -f kubernetes/data/storageclass-gp3.yaml
-kubectl apply -f kubernetes/data/redis.yaml
-kubectl apply -f kubernetes/data/mongodb.yaml
-kubectl get pods,pvc,services -n devsync -o wide
 ```
 
-Wait for MongoDB PVC to bind and MongoDB to become Ready before running the migration Job. Then apply backend/chat, frontend, and Services:
+### 3. Start MongoDB and initialize the replica set
 
 ```bash
+kubectl apply -f kubernetes/data/mongodb.yaml
+kubectl get pods,pvc -n devsync -o wide
+kubectl wait --for=condition=Ready pod -l app.kubernetes.io/name=mongodb -n devsync --timeout=15m
+kubectl apply -f kubernetes/data/mongodb-replica-set-init.yaml
+kubectl wait --for=condition=complete job/mongodb-replica-set-init -n devsync --timeout=15m
+```
+
+Verify the replica set:
+
+```bash
+kubectl exec -n devsync mongodb-0 -- mongosh --quiet \
+  --username "$MONGO_ROOT_USERNAME" \
+  --password "$MONGO_ROOT_PASSWORD" \
+  --authenticationDatabase admin \
+  --eval 'rs.status().members.map(m => ({name: m.name, state: m.stateStr}))'
+```
+
+Expected state: one `PRIMARY` and two `SECONDARY` members. If the old standalone ClusterIP Service named `mongodb` already exists from an earlier apply, remove it because the EKS URI now uses the headless per-Pod DNS names:
+
+```bash
+kubectl delete service mongodb -n devsync --ignore-not-found=true
+```
+
+If you need to rerun the initialization Job, delete the completed/failed Job first, then apply the manifest again.
+
+### 4. Deploy Redis, run the database migration, then deploy the application
+
+```bash
+kubectl apply -f kubernetes/data/redis.yaml
 kubectl apply -f kubernetes/services/services.yaml
+
+# Create the RDS CA ConfigMap before the migration Job and backend Deployment.
 kubectl apply -f kubernetes/application/migration-job.yaml
-kubectl get jobs,pods -n devsync
+kubectl wait --for=condition=complete job/devsync-db-migration -n devsync --timeout=15m
 kubectl logs job/devsync-db-migration -n devsync
+
 kubectl apply -f kubernetes/application/backend.yaml
 kubectl apply -f kubernetes/application/chat.yaml
 kubectl apply -f kubernetes/application/frontend.yaml
 ```
 
-The frontend image's existing Nginx configuration proxies API and chat paths to the Compose service names. The Kubernetes Services deliberately retain the names backend and chat, so those upstream names resolve through cluster DNS. Verify this behavior against the existing image when testing.
+The frontend image's existing Nginx configuration proxies API and chat paths to the Compose service names. The Kubernetes Services deliberately retain the names `backend` and `chat`, so those upstream names resolve through cluster DNS.
 
 ## Operational checks
 
 ```bash
-kubectl get all,pvc -n devsync -o wide
-kubectl describe pod -n devsync <pod-name>
+kubectl get nodes -L topology.kubernetes.io/zone
+kubectl get pods,pvc,services -n devsync -o wide
+kubectl get pdb -n devsync
 kubectl logs -n devsync deployment/backend
 kubectl logs -n devsync deployment/chat
 kubectl get endpoints -n devsync
 ```
+
+For MongoDB, inspect replica-set health with `rs.status()`, monitor PVC capacity and replication lag, and test a member failure and recovery before relying on the design.
+
+## Production hardening still required
+
+This is a production-oriented three-member replica-set architecture, not a claim that every production control is already complete. Before storing critical production data, add tested automated backups and point-in-time recovery, monitoring/alerting, TLS for MongoDB client and member traffic, restricted network access, secret rotation/encryption and RBAC, and a reviewed multi-AZ egress design. The EBS volumes are encrypted gp3 volumes, but EBS snapshots alone are not a substitute for application-consistent MongoDB backups.
 
 No Ingress or public LoadBalancer is created here. External access will be added separately using AWS Load Balancer Controller and an Ingress resource after internal service connectivity is validated.

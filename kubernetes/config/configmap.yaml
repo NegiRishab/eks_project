@@ -11,6 +11,3 @@ data:
   MAIN_SERVICE_URL: "http://backend:5000"
   REDIS_HOST: "redis"
   REDIS_PORT: "6379"
-  MONGODB_HOST: "mongodb"
-  MONGODB_PORT: "27017"
-  MONGODB_DATABASE: "devsync_chat"

@@ -1,6 +1,6 @@
 # DevSync on Amazon EKS
 
-Hands-on AWS and Kubernetes learning project to deploy the existing DevSync application on Amazon EKS using Terraform and Kubernetes manifests.
+Hands-on AWS and Kubernetes learning project to migrate the existing DevSync application from EC2 Docker Compose to Amazon EKS using Terraform and Kubernetes manifests.
 
 ## Project goals
 
@@ -21,38 +21,63 @@ Hands-on AWS and Kubernetes learning project to deploy the existing DevSync appl
 
 Never commit credentials, kubeconfig files, Terraform state, state backups, or application secrets.
 
-## Planned repository structure
+## Repository structure
 
 ```text
 .
+├── deployment/          # EC2 Docker Compose reference for application behavior
 ├── terraform/
-│   ├── networking/
-│   ├── eks/
-│   └── addons/
+│   ├── networking/      # Three-AZ VPC and subnet layout
+│   └── eks/             # EKS control plane, worker nodes, and add-ons
 ├── kubernetes/
 │   ├── namespaces/
 │   ├── config/
-│   ├── data/
-│   ├── application/
+│   ├── data/            # Redis and MongoDB workloads
+│   ├── application/     # Frontend, backend, chat, and migration Job
 │   ├── services/
 │   └── ingress/
 ├── docs/
 └── README.md
 ```
 
-Directories will be added as each phase is implemented.
+## Application migration principles
+
+The `deployment/` directory is the reference for the application itself: existing images, ports, environment variables, and how frontend, backend, chat, and databases communicate. It is not copied literally into EKS. EC2 private-IP addressing and standalone MongoDB configuration are replaced by Kubernetes Services, StatefulSets, persistent volumes, and replica-set DNS.
+
+The same application images and source code remain unchanged:
+
+- Frontend: existing Nginx image, listening on port 8080.
+- Main backend: existing NestJS image, listening on port 5000; uses PostgreSQL `DB_URL` and Redis.
+- Chat: existing WebSocket image, listening on port 4000; uses MongoDB `MONGO_URI` and Redis.
+- PostgreSQL: existing Amazon RDS instance.
+- Redis: one ephemeral Kubernetes Deployment for the shared backend/chat cache and Pub/Sub.
+- MongoDB: three data-bearing StatefulSet Pods forming replica set `rs0`, each with its own encrypted gp3 EBS volume.
+
+Only the Chat Deployment receives `MONGO_URI`. The main backend does not use MongoDB and does not receive MongoDB connection settings.
+
+## EKS availability design
+
+The Terraform configuration now describes:
+
+- Three Availability Zones with public and private subnets.
+- Three On-Demand worker nodes across the private subnets.
+- One NAT Gateway per AZ by default for private-subnet egress resilience.
+- Three MongoDB data-bearing members with required anti-affinity across AZs.
+- A PodDisruptionBudget that keeps at least two MongoDB Pods available during voluntary disruptions.
+
+These settings increase AWS cost compared with the earlier one-worker/two-AZ learning configuration. Review Terraform plans and estimated charges before applying changes. The current live AWS resources are not changed merely by editing these files.
 
 ## Implementation plan
 
 1. **Prerequisites and design** — verify AWS CLI, Terraform, kubectl, and access; understand the target architecture.
-2. **Networking** — build the VPC, public and private subnets across Availability Zones, route tables, and required connectivity.
+2. **Networking** — build the VPC, three-AZ public/private subnets, route tables, and required connectivity.
 3. **EKS cluster** — provision the control plane and understand IAM roles and cluster networking.
-4. **Worker nodes** — create a managed node group and verify node readiness.
-5. **Cluster access and add-ons** — configure kubectl access and install required cluster add-ons.
-6. **Kubernetes fundamentals** — create namespaces, Deployments, and Services; inspect pod and Service networking.
-7. **Deploy DevSync** — deploy the existing frontend, backend, chat, and supporting components using existing images.
+4. **Worker nodes** — create the three-node managed node group and verify node readiness across AZs.
+5. **Cluster access and add-ons** — configure kubectl access and install required cluster add-ons, including EBS CSI.
+6. **Kubernetes fundamentals** — create namespaces, Deployments, StatefulSets, and Services; inspect pod and Service networking.
+7. **Deploy DevSync** — deploy MongoDB replica set, Redis, migration Job, and existing frontend/backend/chat images.
 8. **External access** — configure the AWS Load Balancer Controller and ingress, then test application routes.
-9. **Validation and cleanup** — test service-to-service communication, troubleshoot, estimate costs, and destroy practice infrastructure when finished.
+9. **Validation and cleanup** — test service-to-service communication, failover, backup/restore, troubleshoot, estimate costs, and destroy practice infrastructure when finished.
 
 ## Working principles
 
@@ -62,6 +87,10 @@ Directories will be added as each phase is implemented.
 - Keep secrets and generated infrastructure state out of Git.
 - Record important commands, decisions, and troubleshooting notes under `docs/`.
 
-## Status
+## Current repository status
 
-The VPC, EKS control plane, managed worker node group, and core EKS add-ons have been provisioned through Terraform. DevSync Kubernetes manifests now define Redis (ephemeral Deployment), MongoDB (single-replica StatefulSet with gp3 EBS PVC), the existing application Deployments/Services, and the RDS migration Job. Worker-node readiness, the EBS CSI add-on, secrets, and the RDS CA ConfigMap must be verified before applying workloads.
+The existing VPC and EKS cluster were provisioned under the earlier learning configuration. The repository defaults have now been updated for three AZs, three worker nodes, and one NAT Gateway per AZ; these Terraform changes have **not** been applied to AWS yet.
+
+The Kubernetes manifests now define a three-member MongoDB replica set with stable headless-Service DNS, per-member gp3 EBS PVCs, keyfile-based internal authentication, a replica-set initialization Job, and a PodDisruptionBudget. The application manifests keep PostgreSQL on RDS and keep MongoDB connection settings exclusively in the Chat Deployment.
+
+Before applying workloads, review and apply the Terraform plans, verify worker placement in all three AZs and the EBS CSI add-on, create the Kubernetes Secrets and RDS CA ConfigMap, and initialize the MongoDB replica set. See [the EKS deployment guide](docs/devsync-kubernetes-deployment.md) for the exact sequence and remaining production-hardening work.

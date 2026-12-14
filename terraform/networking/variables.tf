@@ -34,18 +34,18 @@ variable "vpc_cidr" {
 }
 
 variable "availability_zone_count" {
-  description = "Number of Availability Zones used by the network."
+  description = "Number of Availability Zones used by the EKS network and MongoDB replica-set placement."
   type        = number
-  default     = 2
+  default     = 3
 
   validation {
-    condition     = var.availability_zone_count == 2
-    error_message = "This learning architecture is designed for exactly two Availability Zones."
+    condition     = var.availability_zone_count == 3
+    error_message = "The three-member MongoDB high-availability design requires three Availability Zones."
   }
 }
 
 variable "single_nat_gateway" {
-  description = "Use one NAT Gateway to reduce learning-environment cost. Set false for one NAT Gateway per AZ."
+  description = "Create one NAT Gateway per AZ for resilient private-subnet egress. Set true to reduce practice-environment cost."
   type        = bool
-  default     = true
+  default     = false
 }

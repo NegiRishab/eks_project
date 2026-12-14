@@ -1,0 +1,94 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mongodb-replica-set-init
+  namespace: devsync
+  labels:
+    app.kubernetes.io/name: mongodb
+    app.kubernetes.io/component: replica-set-init
+    app.kubernetes.io/part-of: devsync
+spec:
+  backoffLimit: 12
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mongodb
+        app.kubernetes.io/component: replica-set-init
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: OnFailure
+      containers:
+        - name: initiate-replica-set
+          image: mongo:7
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: MONGO_ROOT_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: devsync-secrets
+                  key: MONGO_ROOT_USERNAME
+            - name: MONGO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: devsync-secrets
+                  key: MONGO_ROOT_PASSWORD
+          command:
+            - sh
+            - -ec
+            - |
+              HOST="mongodb-0.mongodb-headless.devsync.svc.cluster.local"
+              until mongosh --quiet --host "$HOST" --username "$MONGO_ROOT_USERNAME" --password "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin --eval "db.adminCommand('ping').ok" | grep -q 1; do
+                echo "Waiting for mongodb-0..."
+                sleep 5
+              done
+
+              mongosh --quiet --host "$HOST" --username "$MONGO_ROOT_USERNAME" --password "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin --eval '
+                try {
+                  const status = rs.status();
+                  if (status.ok === 1) {
+                    print("Replica set rs0 is already initialized.");
+                  }
+                } catch (error) {
+                  if (error.code === 94 || error.codeName === "NotYetInitialized") {
+                    const config = {
+                      _id: "rs0",
+                      members: [
+                        { _id: 0, host: "mongodb-0.mongodb-headless.devsync.svc.cluster.local:27017", priority: 2 },
+                        { _id: 1, host: "mongodb-1.mongodb-headless.devsync.svc.cluster.local:27017", priority: 1 },
+                        { _id: 2, host: "mongodb-2.mongodb-headless.devsync.svc.cluster.local:27017", priority: 1 }
+                      ]
+                    };
+                    printjson(rs.initiate(config));
+                  } else {
+                    throw error;
+                  }
+                }
+              '
+
+              echo "Waiting for a Primary and all three replica-set members..."
+              attempt=0
+              while [ "$attempt" -lt 120 ]; do
+                if mongosh --quiet --host "$HOST" --username "$MONGO_ROOT_USERNAME" --password "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin --eval '
+                  try {
+                    const status = rs.status();
+                    const members = status.members || [];
+                    const primary = members.some(member => member.stateStr === "PRIMARY");
+                    const secondaries = members.filter(member => member.stateStr === "SECONDARY").length;
+                    if (primary && secondaries === 2) {
+                      print("REPLICA_SET_READY");
+                    }
+                  } catch (error) {
+                    // The set may still be electing or synchronizing.
+                  }
+                ' | grep -q REPLICA_SET_READY; then
+                  echo "MongoDB replica set is healthy: 1 PRIMARY and 2 SECONDARY members."
+                  exit 0
+                fi
+                attempt=$((attempt + 1))
+                sleep 5
+              done
+
+              echo "Timed out waiting for all replica-set members."
+              exit 1
