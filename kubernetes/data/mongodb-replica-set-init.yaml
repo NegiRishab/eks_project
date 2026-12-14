@@ -68,23 +68,27 @@ spec:
               '
 
               echo "Waiting for a Primary and all three replica-set members..."
-              mongosh --quiet --host "$HOST" --username "$MONGO_ROOT_USERNAME" --password "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin --eval '
-                const deadline = Date.now() + 600000;
-                while (Date.now() < deadline) {
+              attempt=0
+              while [ "$attempt" -lt 120 ]; do
+                if mongosh --quiet --host "$HOST" --username "$MONGO_ROOT_USERNAME" --password "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin --eval '
                   try {
                     const status = rs.status();
                     const members = status.members || [];
                     const primary = members.some(member => member.stateStr === "PRIMARY");
                     const secondaries = members.filter(member => member.stateStr === "SECONDARY").length;
                     if (primary && secondaries === 2) {
-                      print("MongoDB replica set is healthy: 1 PRIMARY and 2 SECONDARY members.");
-                      quit(0);
+                      print("REPLICA_SET_READY");
                     }
                   } catch (error) {
-                    print("Replica set is still converging: " + error);
+                    // The set may still be electing or synchronizing.
                   }
-                  sleep(5000);
-                }
-                print("Timed out waiting for all replica-set members.");
-                quit(1);
-              '
+                ' | grep -q REPLICA_SET_READY; then
+                  echo "MongoDB replica set is healthy: 1 PRIMARY and 2 SECONDARY members."
+                  exit 0
+                fi
+                attempt=$((attempt + 1))
+                sleep 5
+              done
+
+              echo "Timed out waiting for all replica-set members."
+              exit 1
