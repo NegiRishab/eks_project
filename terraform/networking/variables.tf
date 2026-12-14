@@ -47,5 +47,5 @@ variable "availability_zone_count" {
 variable "single_nat_gateway" {
   description = "Use one NAT Gateway to reduce learning-environment cost. Set false for one NAT Gateway per AZ in a production network."
   type        = bool
-  default     = true
+  default     = false
 }
