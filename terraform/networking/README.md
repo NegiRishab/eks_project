@@ -13,7 +13,7 @@ This Terraform root module creates the network foundation for the DevSync EKS pr
 - Public and private route tables and subnet associations
 - EKS subnet-discovery tags for external and internal load balancers
 
-The three-AZ layout supports the three data-bearing MongoDB replica-set members. The default configuration still uses one NAT Gateway to reduce learning costs. Private-subnet traffic from all AZs can use the same NAT Gateway and may cross AZ boundaries. For stronger AZ-level egress resilience, set `single_nat_gateway = false` to create one NAT Gateway per AZ; this costs more.
+The three-AZ layout supports the three data-bearing MongoDB replica-set members. The default configuration creates one NAT Gateway per AZ so private-subnet egress does not depend on a single AZ. This costs more. For a lower-cost practice environment, explicitly set `single_nat_gateway = true`; private-subnet traffic from the other AZs may then cross AZ boundaries and share one NAT Gateway.
 
 ## Subnet layout
 
