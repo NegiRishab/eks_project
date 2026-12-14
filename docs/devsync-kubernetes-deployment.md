@@ -56,7 +56,7 @@ Each EBS volume is AZ-bound. A volume survives Pod replacement and can reattach 
 
 The EKS managed add-on `aws-ebs-csi-driver` uses EKS Pod Identity and an IAM role with `AmazonEBSCSIDriverPolicy`. Terraform configures the add-on and role in `terraform/eks`. Confirm the add-on is Active before creating PVCs.
 
-The default networking configuration still uses one NAT Gateway to reduce learning costs. That is a cost-saving choice, not full AZ-resilient egress; for a production network, use one NAT Gateway per AZ and review the additional hourly and data-processing cost.
+The default networking configuration now creates one NAT Gateway per AZ for resilient private-subnet egress. This increases hourly and data-processing charges. For a lower-cost practice run, set `single_nat_gateway = true` explicitly and accept the reduced egress resilience.
 
 ## Secrets: create locally, never commit
 
