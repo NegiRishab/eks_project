@@ -5,24 +5,28 @@ This Terraform root module creates the network foundation for the DevSync EKS pr
 ## Architecture
 
 - One VPC: 10.30.0.0/16
-- Two Availability Zones, selected from the available AZs in the configured region
-- Two public subnets (/24): internet-facing load balancers
-- Two private subnets (/24): EKS worker nodes
+- Three Availability Zones, selected from the available AZs in the configured region
+- Three public subnets (/24): internet-facing load balancers
+- Three private subnets (/24): EKS worker nodes and MongoDB replica-set members
 - One Internet Gateway
 - One NAT Gateway by default, with an Elastic IP
 - Public and private route tables and subnet associations
 - EKS subnet-discovery tags for external and internal load balancers
 
-The default configuration uses one NAT Gateway to reduce costs in this learning environment. Private-subnet traffic from both AZs can use the same NAT Gateway and may cross AZ boundaries. For stronger AZ-level resilience, set single_nat_gateway = false to create one NAT Gateway per AZ; this costs more.
+The three-AZ layout supports the three data-bearing MongoDB replica-set members. The default configuration still uses one NAT Gateway to reduce learning costs. Private-subnet traffic from all AZs can use the same NAT Gateway and may cross AZ boundaries. For stronger AZ-level egress resilience, set `single_nat_gateway = false` to create one NAT Gateway per AZ; this costs more.
 
 ## Subnet layout
+
+The subnet CIDRs are generated from the AZ index:
 
 | Subnet | Default CIDR | Purpose |
 | --- | --- | --- |
 | Public AZ 1 | 10.30.0.0/24 | Internet-facing load balancer |
 | Public AZ 2 | 10.30.1.0/24 | Internet-facing load balancer |
-| Private AZ 1 | 10.30.10.0/24 | EKS worker nodes |
-| Private AZ 2 | 10.30.11.0/24 | EKS worker nodes |
+| Public AZ 3 | 10.30.2.0/24 | Internet-facing load balancer |
+| Private AZ 1 | 10.30.10.0/24 | EKS worker nodes and MongoDB member |
+| Private AZ 2 | 10.30.11.0/24 | EKS worker nodes and MongoDB member |
+| Private AZ 3 | 10.30.12.0/24 | EKS worker nodes and MongoDB member |
 
 ## Remote state
 
