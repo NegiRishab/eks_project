@@ -7,17 +7,46 @@ nodes, and the AWS-managed Kubernetes add-ons.
 
 - EKS cluster: `devsync-eks`
 - Kubernetes control plane operated by AWS
-- Existing VPC: `10.30.0.0/16`, across two Availability Zones
-- Worker nodes: one On-Demand `m7i-flex.large` EC2 instance initially, in the private subnets across two AZs
-- Worker root volume: 30 GiB
-- Node group desired/minimum/maximum: 1 / 1 / 2
+- Existing VPC: `10.30.0.0/16`, across three Availability Zones
+- Worker nodes: three On-Demand `m7i-flex.large` EC2 instances across the private subnets
+- Worker root volume: 30 GiB per node
+- Node group desired/minimum/maximum: 3 / 3 / 4
 - Kubernetes API private endpoint enabled
 - Kubernetes API public endpoint enabled but restricted to trusted IPv4 CIDRs
 - Cluster-creator administrator access is granted through an EKS access entry
 - Control-plane API, audit, authenticator, controller-manager, and scheduler
   logs are enabled in CloudWatch
 
-## Worker sizing and DevSync pod fit\n\nThe initial worker is `m7i-flex.large` (2 vCPU, 8 GiB RAM). Current application pod requests across the three Deployments, MongoDB, and Redis total approximately 1.25 vCPU and 1.75 GiB RAM before Kubernetes system pods and DaemonSets. This is a moderate single-node learning configuration, not an HA design. Keep the application replica counts at two for backend/chat/frontend; Kubernetes can schedule both replicas on the same worker. If pods remain Pending or the node becomes resource constrained, increase desired size to two and re-check capacity.\n\nThe AWS EC2 instance-type `free-tier-eligible` flag is only an instance-family/size eligibility signal. It does not confirm account-level entitlement, remaining credits, or that EKS, EBS, NAT Gateway, public IPv4, or CloudWatch charges are covered.\n\n## Kubernetes add-ons
+## Worker sizing and MongoDB placement
+
+The three worker nodes provide schedulable capacity across the three AZs for
+the MongoDB three-member replica set. The MongoDB StatefulSet has required
+Pod anti-affinity across `topology.kubernetes.io/zone`, so two data-bearing
+members cannot be placed in the same AZ. If one AZ has no schedulable worker,
+the corresponding MongoDB Pod remains Pending rather than weakening the
+replica-set failure-domain separation.
+
+Each MongoDB Pod requests 250m CPU and 512 MiB memory, with limits of 1 vCPU
+and 1 GiB. The remaining worker capacity is shared by the backend, chat,
+frontend, Redis, Kubernetes system Pods, and DaemonSets. Monitor actual
+utilization and increase node-group capacity if the workload grows.
+
+The managed node group spans all three private subnets. Review the node
+distribution with:
+
+```bash
+kubectl get nodes -L topology.kubernetes.io/zone
+```
+
+The Auto Scaling Group balances capacity across its selected AZs, but always
+verify the actual node placement before deploying the MongoDB StatefulSet.
+
+The AWS EC2 instance-type `free-tier-eligible` flag is only an instance-family/size
+eligibility signal. It does not confirm account-level entitlement, remaining
+credits, or that EKS, EBS, NAT Gateway, public IPv4, or CloudWatch charges are
+covered.
+
+## Kubernetes add-ons
 
 The cluster uses EKS-managed add-ons. Terraform sets `most_recent = true`
 so EKS selects a compatible current add-on version for the cluster's
@@ -28,7 +57,8 @@ Kubernetes version.
 | `vpc-cni` | Assigns VPC IP addresses to pods and configures pod networking. |
 | `coredns` | Provides in-cluster DNS so workloads can resolve Kubernetes Services by name. |
 | `kube-proxy` | Programs node-level network rules used for Kubernetes Service traffic. |
-| `eks-pod-identity-agent` | Runs the node agent that supports EKS Pod Identity credential delivery to pods. |\n| `aws-ebs-csi-driver` | Provisions and attaches EBS volumes for Kubernetes PersistentVolumes, using Pod Identity for AWS permissions. |
+| `eks-pod-identity-agent` | Runs the node agent that supports EKS Pod Identity credential delivery to pods. |
+| `aws-ebs-csi-driver` | Provisions and attaches EBS volumes for Kubernetes PersistentVolumes, using Pod Identity for AWS permissions. |
 
 These are cluster infrastructure components, not application workloads.
 The VPC CNI, CoreDNS, and kube-proxy add-ons are foundational for normal
@@ -89,10 +119,10 @@ terraform validate
 terraform plan -var='cluster_endpoint_public_access_cidrs=["YOUR_PUBLIC_IP/32"]'
 ```
 
-Review the plan carefully. It should create the EKS control plane, managed
-node group, IAM role, and add-ons on a clean deployment. If Terraform proposes
-to replace or destroy networking resources, stop and review the plan before
-applying.
+Review the plan carefully. Increasing worker count from one to three and
+changing the networking root from two to three AZs will increase AWS resource
+usage and cost. If Terraform proposes to replace or destroy existing
+networking resources, stop and review the plan before applying.
 
 After reviewing the plan:
 
@@ -115,7 +145,7 @@ aws eks update-kubeconfig \
 Verify access and worker nodes:
 
 ```bash
-kubectl get nodes -o wide
+kubectl get nodes -o wide -L topology.kubernetes.io/zone
 kubectl get pods -n kube-system -o wide
 kubectl get daemonsets -n kube-system
 kubectl get deployments -n kube-system
@@ -123,7 +153,7 @@ kubectl get deployments -n kube-system
 
 Expected observations:
 
-- One worker node should report `Ready` initially. A second node can be added by increasing desired size when workload testing requires it.
+- Three worker nodes should report `Ready`, with worker capacity in all three AZs.
 - `aws-node` runs as a DaemonSet for VPC CNI on each worker.
 - `kube-proxy` runs as a DaemonSet on each worker.
 - CoreDNS runs as a Deployment in `kube-system`.
@@ -134,13 +164,17 @@ cluster version and configuration.
 
 ## Cost and security notes
 
-- EKS has a per-cluster hourly charge, separate from EC2 worker-node, NAT
-  Gateway, data-transfer, and CloudWatch Logs costs.
-- The initial `m7i-flex.large` On-Demand worker and the NAT Gateway continue to incur
-  charges while running. A second worker is only provisioned if desired capacity is raised.
+- EKS has a per-cluster hourly charge, separate from EC2 worker-node, EBS,
+  NAT Gateway, data-transfer, and CloudWatch Logs costs.
+- Three `m7i-flex.large` On-Demand workers run at the configured minimum.
+  They continue to incur charges while the cluster is running.
+- The networking default creates one NAT Gateway per AZ for resilient
+  private-subnet egress. NAT Gateways incur hourly and data-processing charges.
+- For a lower-cost practice environment, explicitly set
+  `single_nat_gateway = true` in the networking variables and understand
+  that private-subnet egress then depends on one NAT Gateway.
 - The public API endpoint is restricted to the supplied CIDR; never open it
   to `0.0.0.0/0`.
-- Worker nodes are in private subnets and use the existing NAT Gateway for
-  outbound access where required.
+- Worker nodes are in private subnets.
 - Keep Terraform state, plan files, credentials, and local variable files
   out of Git.
