@@ -54,6 +54,8 @@ The three data-bearing members need three AZs and separate persistent volumes. T
 
 Each EBS volume is AZ-bound. A volume survives Pod replacement and can reattach to another worker in the same AZ, but it is not a cross-AZ replica or a backup. MongoDB replication provides the cross-AZ data copies. Configure and test backups separately.
 
+If the previous single-Pod standalone MongoDB StatefulSet has already been deployed, its first PVC may contain data and an existing root user. Back up or snapshot that volume before changing the workload. The new StatefulSet keeps the original StatefulSet selector compatible and reuses the ordinal-0 PVC; the official MongoDB image does not recreate the root user when the data directory is already initialized, so keep the existing root credentials or perform a deliberate credential migration. Do not delete the old PVC as part of this change.
+
 The EKS managed add-on `aws-ebs-csi-driver` uses EKS Pod Identity and an IAM role with `AmazonEBSCSIDriverPolicy`. Terraform configures the add-on and role in `terraform/eks`. Confirm the add-on is Active before creating PVCs.
 
 The default networking configuration now creates one NAT Gateway per AZ for resilient private-subnet egress. This increases hourly and data-processing charges. For a lower-cost practice run, set `single_nat_gateway = true` explicitly and accept the reduced egress resilience.
