@@ -17,6 +17,7 @@ spec:
         app.kubernetes.io/name: mongodb
         app.kubernetes.io/component: replica-set-init
     spec:
+      automountServiceAccountToken: false
       restartPolicy: OnFailure
       containers:
         - name: initiate-replica-set
@@ -59,8 +60,7 @@ spec:
                         { _id: 2, host: "mongodb-2.mongodb-headless.devsync.svc.cluster.local:27017", priority: 1 }
                       ]
                     };
-                    const result = rs.initiate(config);
-                    printjson(result);
+                    printjson(rs.initiate(config));
                   } else {
                     throw error;
                   }
@@ -71,13 +71,17 @@ spec:
               mongosh --quiet --host "$HOST" --username "$MONGO_ROOT_USERNAME" --password "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin --eval '
                 const deadline = Date.now() + 600000;
                 while (Date.now() < deadline) {
-                  const status = rs.status();
-                  const members = status.members || [];
-                  const primary = members.some(member => member.stateStr === "PRIMARY");
-                  const secondaries = members.filter(member => member.stateStr === "SECONDARY").length;
-                  if (primary && secondaries === 2) {
-                    print("MongoDB replica set is healthy: 1 PRIMARY and 2 SECONDARY members.");
-                    quit(0);
+                  try {
+                    const status = rs.status();
+                    const members = status.members || [];
+                    const primary = members.some(member => member.stateStr === "PRIMARY");
+                    const secondaries = members.filter(member => member.stateStr === "SECONDARY").length;
+                    if (primary && secondaries === 2) {
+                      print("MongoDB replica set is healthy: 1 PRIMARY and 2 SECONDARY members.");
+                      quit(0);
+                    }
+                  } catch (error) {
+                    print("Replica set is still converging: " + error);
                   }
                   sleep(5000);
                 }
