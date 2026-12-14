@@ -46,9 +46,10 @@ spec:
   replicas: 3
   podManagementPolicy: Parallel
   selector:
+    # Keep the original immutable selector so an existing StatefulSet can be
+    # updated in place; the Service/PDB use the additional component label.
     matchLabels:
       app.kubernetes.io/name: mongodb
-      app.kubernetes.io/component: database
   template:
     metadata:
       labels:
