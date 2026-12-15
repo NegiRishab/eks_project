@@ -72,10 +72,10 @@ spec:
               app.kubernetes.io/component: database
       affinity:
         podAntiAffinity:
-          # Do not allow two MongoDB data members in the same AZ. This makes
-          # the three-AZ placement a hard requirement, not just a preference.
+          # Keep MongoDB data members on separate worker nodes.
+          # With two AZs, the third member can share an AZ but not a node.
           requiredDuringSchedulingIgnoredDuringExecution:
-            - topologyKey: topology.kubernetes.io/zone
+            - topologyKey: kubernetes.io/hostname
               labelSelector:
                 matchLabels:
                   app.kubernetes.io/name: mongodb
@@ -83,7 +83,7 @@ spec:
           preferredDuringSchedulingIgnoredDuringExecution:
             - weight: 100
               podAffinityTerm:
-                topologyKey: kubernetes.io/hostname
+                topologyKey: topology.kubernetes.io/zone
                 labelSelector:
                   matchLabels:
                     app.kubernetes.io/name: mongodb
