@@ -45,7 +45,7 @@ resource "aws_vpc_security_group_egress_rule" "postgres_egress" {
 resource "aws_db_instance" "postgres" {
   identifier     = var.db_identifier
   engine         = "postgres"
-  engine_version = data.aws_rds_engine_version.postgres.version
+  engine_version = data.aws_rds_engine_version.postgres.version_actual
   instance_class = var.db_instance_class
 
   db_name  = var.db_name
