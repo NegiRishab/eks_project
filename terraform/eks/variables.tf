@@ -34,7 +34,7 @@ variable "cluster_name" {
 variable "cluster_endpoint_public_access_cidrs" {
   description = "IPv4 CIDR ranges allowed to reach the public Kubernetes API endpoint. Restrict this to trusted addresses, preferably your current public IP as /32."
   type        = list(string)
-  default     = ["122.183.58.196/32"]
+  default     = ["106.200.2.40/32"]
 
   validation {
     condition = (
