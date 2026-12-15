@@ -22,3 +22,8 @@ output "cluster_oidc_issuer_url" {
   description = "OIDC issuer URL for the EKS cluster."
   value       = module.eks.cluster_oidc_issuer_url
 }
+
+output "node_security_group_id" {
+  description = "Security group attached to EKS managed worker nodes; used to restrict RDS access."
+  value       = module.eks.node_security_group_id
+}
