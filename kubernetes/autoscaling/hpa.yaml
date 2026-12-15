@@ -29,7 +29,7 @@ spec:
           value: 2
           periodSeconds: 60
     scaleDown:
-      stabilizationWindowSeconds: 300
+      stabilizationWindowSeconds: 60
       selectPolicy: Max
       policies:
         - type: Percent
