@@ -10,7 +10,7 @@ nodes, and the AWS-managed Kubernetes add-ons.
 - Existing VPC: `10.30.0.0/16`, across three Availability Zones
 - Worker nodes: three On-Demand `m7i-flex.large` EC2 instances across the private subnets
 - Worker root volume: 30 GiB per node
-- Node group desired/minimum/maximum: 3 / 3 / 4
+- Node group desired/minimum/maximum: 3 / 3 / 5
 - Kubernetes API private endpoint enabled
 - Kubernetes API public endpoint enabled but restricted to trusted IPv4 CIDRs
 - Cluster-creator administrator access is granted through an EKS access entry
@@ -45,6 +45,51 @@ The AWS EC2 instance-type `free-tier-eligible` flag is only an instance-family/s
 eligibility signal. It does not confirm account-level entitlement, remaining
 credits, or that EKS, EBS, NAT Gateway, public IPv4, or CloudWatch charges are
 covered.
+
+
+## Cluster Autoscaler
+
+The managed node group is configured with a minimum of three workers and a
+maximum of five. The minimum protects the MongoDB three-member placement
+requirement; Cluster Autoscaler can add capacity up to the maximum when
+workload Pods remain Pending because of insufficient schedulable resources.
+
+Terraform in `cluster-autoscaler.tf` creates a dedicated IAM role and policy,
+an EKS Pod Identity association for the `kube-system/cluster-autoscaler`
+service account, and the Auto Scaling Group discovery tags. It does not grant
+these permissions to the worker-node role.
+
+After pulling the repository changes, run from this directory:
+
+```bash
+terraform fmt -check
+terraform validate
+terraform plan -var='cluster_endpoint_public_access_cidrs=["YOUR_PUBLIC_IP/32"]'
+```
+
+Review the plan. It should add the Cluster Autoscaler IAM resources and ASG
+discovery tags, and update the managed node group's maximum size from four to
+five without replacing the cluster or worker nodes. Do not apply if the plan
+proposes unexpected replacements or destruction.
+
+After reviewing:
+
+```bash
+terraform apply -var='cluster_endpoint_public_access_cidrs=["YOUR_PUBLIC_IP/32"]'
+```
+
+Then, from the repository root, install the Kubernetes Deployment and RBAC:
+
+```bash
+kubectl apply -f kubernetes/autoscaling/cluster-autoscaler.yaml
+kubectl apply -f kubernetes/autoscaling/hpa.yaml
+kubectl get pods -n kube-system -l app.kubernetes.io/name=cluster-autoscaler
+kubectl get hpa -n devsync
+```
+
+Cluster Autoscaler scales nodes only when pending Pods cannot be scheduled
+on current capacity. HPA scales application replicas based on CPU utilization.
+The two controllers are complementary.
 
 ## Kubernetes add-ons
 
