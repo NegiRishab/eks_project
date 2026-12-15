@@ -28,7 +28,8 @@ Never commit credentials, kubeconfig files, Terraform state, state backups, or a
 ├── deployment/          # EC2 Docker Compose reference for application behavior
 ├── terraform/
 │   ├── networking/      # Three-AZ VPC and subnet layout
-│   └── eks/             # EKS control plane, worker nodes, and add-ons
+│   ├── eks/             # EKS control plane, worker nodes, and add-ons
+│   └── database/        # Private PostgreSQL RDS instance
 ├── kubernetes/
 │   ├── namespaces/
 │   ├── config/
@@ -49,7 +50,7 @@ The same application images and source code remain unchanged:
 - Frontend: existing Nginx image, listening on port 8080.
 - Main backend: existing NestJS image, listening on port 5000; uses PostgreSQL `DB_URL` and Redis.
 - Chat: existing WebSocket image, listening on port 4000; uses MongoDB `MONGO_URI` and Redis.
-- PostgreSQL: existing Amazon RDS instance.
+- PostgreSQL: private Amazon RDS PostgreSQL instance provisioned by `terraform/database`.
 - Redis: one ephemeral Kubernetes Deployment for the shared backend/chat cache and Pub/Sub.
 - MongoDB: three data-bearing StatefulSet Pods forming replica set `rs0`, each with its own encrypted gp3 EBS volume.
 
@@ -93,4 +94,4 @@ The existing VPC and EKS cluster were provisioned under the earlier learning con
 
 The Kubernetes manifests now define a three-member MongoDB replica set with stable headless-Service DNS, per-member gp3 EBS PVCs, keyfile-based internal authentication, a replica-set initialization Job, and a PodDisruptionBudget. The application manifests keep PostgreSQL on RDS and keep MongoDB connection settings exclusively in the Chat Deployment.
 
-Before applying workloads, review and apply the Terraform plans, verify worker placement in all three AZs and the EBS CSI add-on, create the Kubernetes Secrets and RDS CA ConfigMap, and initialize the MongoDB replica set. See [the EKS deployment guide](docs/devsync-kubernetes-deployment.md) for the exact sequence and remaining production-hardening work.
+Before applying workloads, review and apply the networking and EKS Terraform plans, provision PostgreSQL using `terraform/database`, retrieve its sensitive `DB_URL` output, verify worker placement in all three AZs and the EBS CSI add-on, create the Kubernetes Secrets and RDS CA ConfigMap, and initialize the MongoDB replica set. See [the EKS deployment guide](docs/devsync-kubernetes-deployment.md) for the exact sequence and remaining production-hardening work.
