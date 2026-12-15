@@ -60,6 +60,47 @@ The EKS managed add-on `aws-ebs-csi-driver` uses EKS Pod Identity and an IAM rol
 
 The default networking configuration now creates one NAT Gateway per AZ for resilient private-subnet egress. This increases hourly and data-processing charges. For a lower-cost practice run, set `single_nat_gateway = true` explicitly and accept the reduced egress resilience.
 
+## Provision PostgreSQL RDS with Terraform
+
+PostgreSQL is created by the separate `terraform/database` root. It is not
+created by the Kubernetes manifests. This root depends on the networking and
+EKS Terraform states because it places RDS in the VPC private subnets and
+allows PostgreSQL traffic only from the EKS worker-node security group.
+
+Default learning configuration:
+
+- PostgreSQL 16 (latest available minor version in the selected region).
+- `db.t3.micro`, single-AZ, 20 GiB encrypted gp3 storage.
+- Private-only endpoint; no public access.
+- TCP/5432 ingress only from EKS worker nodes.
+- Terraform-generated master password and one-day automated backups.
+- A final snapshot is created when RDS is destroyed; snapshots continue to
+  incur storage charges.
+
+After networking and EKS are applied, ensure the EKS state has the
+`node_security_group_id` output, then run:
+
+```bash
+cd terraform/database
+terraform init
+terraform fmt -check
+terraform validate
+terraform plan
+# Review resource sizes, region, engine version, and cost before proceeding.
+terraform apply
+```
+
+Retrieve the sensitive connection URL without printing it:
+
+```bash
+export DB_URL="$(terraform output -raw db_url)"
+```
+
+The URL contains the generated username/password, private RDS endpoint,
+database name, and `sslmode=verify-full`. Keep it local; never commit it.
+Use this `DB_URL` when exporting the application environment and running
+`kubernetes/config/create-secrets.sh`.
+
 ## Secrets: create locally, never commit
 
 Create the namespace and non-sensitive ConfigMap first:
@@ -135,11 +176,16 @@ kubectl get nodes -L topology.kubernetes.io/zone
 kubectl get pods -n kube-system | grep ebs-csi
 ```
 
-### 2. Create Secrets and storage resources
+### 2. Provision RDS, then create Secrets and storage resources
 
 ```bash
 kubectl apply -f kubernetes/namespaces/devsync.yaml
 kubectl apply -f kubernetes/config/configmap.yaml
+
+# First create RDS with terraform/database, then retrieve its sensitive URL:
+# (run inside terraform/database)
+# export DB_URL="$(terraform output -raw db_url)"
+
 bash kubernetes/config/create-secrets.sh
 kubectl apply -f kubernetes/data/storageclass-gp3.yaml
 ```
