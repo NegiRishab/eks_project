@@ -49,8 +49,9 @@ variable "cluster_endpoint_public_access_cidrs" {
   }
 }
 
-# Three worker nodes allow MongoDB's three data-bearing members to be spread
-# across the three private-subnet Availability Zones.
+# Three workers are the minimum required for the MongoDB three-member
+# replica set's hard anti-affinity. Cluster Autoscaler can add up to two
+# extra workers when Pods cannot be scheduled on existing capacity.
 variable "worker_instance_type" {
   description = "EC2 instance type for the EKS managed worker node group."
   type        = string
@@ -96,9 +97,9 @@ variable "worker_desired_size" {
 }
 
 variable "worker_max_size" {
-  description = "Maximum number of managed worker nodes."
+  description = "Maximum number of managed worker nodes available to Cluster Autoscaler."
   type        = number
-  default     = 4
+  default     = 5
 
   validation {
     condition     = var.worker_max_size >= var.worker_desired_size && var.worker_max_size >= var.worker_min_size
