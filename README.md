@@ -70,6 +70,18 @@ The Terraform configuration now describes:
 
 These settings increase AWS cost compared with the earlier one-worker/two-AZ learning configuration. Review Terraform plans and estimated charges before applying changes. The current live AWS resources are not changed merely by editing these files.
 
+## Implementation plan
+
+1. **Prerequisites and design** — verify AWS CLI, Terraform, kubectl, and access; understand the target architecture.
+2. **Networking** — build the VPC, three-AZ public/private subnets, route tables, and required connectivity.
+3. **EKS cluster** — provision the control plane and understand IAM roles and cluster networking.
+4. **Worker nodes** — create the three-node managed node group and verify node readiness across AZs.
+5. **Cluster access and add-ons** — configure kubectl access and install required cluster add-ons, including EBS CSI.
+6. **Kubernetes fundamentals** — create namespaces, Deployments, StatefulSets, and Services; inspect pod and Service networking.
+7. **Deploy DevSync** — deploy MongoDB replica set, Redis, migration Job, and existing frontend/backend/chat images.
+8. **External access** — configure the AWS Load Balancer Controller and ingress, then test application routes.
+9. **Validation and cleanup** — test service-to-service communication, failover, backup/restore, troubleshoot, estimate costs, and destroy practice infrastructure when finished.
+
 ## Monitoring
 
 The `kubernetes/monitoring/` directory contains the Helm values and installation guide for `kube-prometheus-stack`. It configures Prometheus, Grafana, Alertmanager, Node Exporter, and kube-state-metrics. Monitoring services are internal-only; Grafana is accessed through port-forwarding. AWS SES email routing is a follow-up configuration step. See [the monitoring guide](kubernetes/monitoring/README.md).
@@ -82,3 +94,10 @@ The `kubernetes/monitoring/` directory contains the Helm values and installation
 - Keep secrets and generated infrastructure state out of Git.
 - Record important commands, decisions, and troubleshooting notes under `docs/`.
 
+## Current repository status
+
+The existing VPC and EKS cluster were provisioned under the earlier learning configuration. The repository defaults have now been updated for three AZs, three worker nodes, and one NAT Gateway per AZ; these Terraform changes have **not** been applied to AWS yet.
+
+The Kubernetes manifests now define a three-member MongoDB replica set with stable headless-Service DNS, per-member gp3 EBS PVCs, keyfile-based internal authentication, a replica-set initialization Job, and a PodDisruptionBudget. The application manifests keep PostgreSQL on RDS and keep MongoDB connection settings exclusively in the Chat Deployment.
+
+Before applying workloads, review and apply the networking and EKS Terraform plans, provision PostgreSQL using `terraform/database`, retrieve its sensitive `DB_URL` output, verify worker placement in all three AZs and the EBS CSI add-on, create the Kubernetes Secrets and RDS CA ConfigMap, and initialize the MongoDB replica set. See [the EKS deployment guide](docs/devsync-kubernetes-deployment.md) for the exact sequence and remaining production-hardening work.
