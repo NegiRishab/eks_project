@@ -1,12 +1,13 @@
 # DevSync ECR and GitHub Actions AWS Identity
 
 This Terraform root creates four image repositories and a dedicated IAM role
-that GitHub Actions can assume through GitHub OIDC.
+that the three application repositories' GitHub Actions workflows assume
+through GitHub OIDC.
 
 ## Resources
 
-- ECR repositories: `devsync-frontend`, `devsync-backend`, `devsync-chat`,
-  and `devsync-migration`.
+- ECR repositories: `devsync-frontend`, `devsync-backend`,
+  `devsync-chat`, and `devsync-migration`.
 - Immutable image tags, so a pushed tag cannot silently be overwritten.
 - Scan-on-push enabled for each repository.
 - AES-256 ECR encryption.
@@ -16,6 +17,17 @@ that GitHub Actions can assume through GitHub OIDC.
 - IAM permissions allow image push/pull operations only against these four
   repositories; ECR authorization-token access is registry-scoped.
 
+## GitHub repository trust
+
+The IAM trust policy permits only these exact GitHub OIDC subjects:
+
+- `repo:NegiRishab/TempSyncBackend1:ref:refs/heads/main`
+- `repo:NegiRishab/DevSyncFrontend:ref:refs/heads/main`
+- `repo:NegiRishab/ChatService:ref:refs/heads/main`
+
+These names must match the actual GitHub repositories. Do not rename them
+to the older planned repository names without updating the trust policy.
+
 ## Migration image
 
 The migration image is stored in the dedicated `devsync-migration` ECR
@@ -23,10 +35,15 @@ repository. Build and push it from the backend repository's GitHub Actions
 workflow, because the migration code and release version are tied to the
 backend application.
 
-Use the same immutable commit-SHA tag for the backend and its migration image.
-The GitOps Helm release should run the migration image as a Kubernetes Job
-before rolling out the matching backend version. Do not run migrations from
-Lambda or an application init container for this deployment design.
+The backend CI workflow builds both Dockerfile targets (`app` and `migrate`),
+scans both images with Trivy, and publishes both only after both scans pass.
+The backend and migration images use the same unique commit/run tag. The
+workflow saves both immutable image digest references in its release artifact.
+
+CI builds and publishes the migration image; it does not execute database
+migrations. The GitOps Helm release runs the migration image as a Kubernetes
+Job before rolling out the matching backend version. Do not run migrations
+from Lambda or an application init container for this deployment design.
 
 The migration Job should use the same database connection Secret as the
 backend, have a bounded retry count, and fail the release if the migration
@@ -39,17 +56,14 @@ blue-green or canary releases.
 The role uses short-lived web-identity credentials. Do not create or store
 long-lived AWS access keys in GitHub repository secrets.
 
-The trust policy currently permits only these GitHub subjects:
+Each workflow must request `id-token: write` permission and use
+`aws-actions/configure-aws-credentials` with this role ARN:
 
-- `repo:NegiRishab/devsync-frontend:ref:refs/heads/main`
-- `repo:NegiRishab/devsync-backend:ref:refs/heads/main`
-- `repo:NegiRishab/devsync-chat:ref:refs/heads/main`
+`arn:aws:iam::307305050219:role/devsync-github-actions-ecr-push`
 
-The backend workflow is responsible for publishing both the backend image
-and the migration image. Each workflow must request the `id-token: write`
-permission and use `aws-actions/configure-aws-credentials` with the role ARN
-output from this root. Workflows should build and push unique commit-SHA tags.
-The ECR repositories use immutable tags, so do not push the same tag twice.
+The workflow then logs in to ECR using `aws ecr get-login-password`.
+The role policy grants push/inspect operations only to the four ECR
+repositories created by this Terraform root.
 
 ## Initialize and validate
 
