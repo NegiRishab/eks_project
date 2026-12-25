@@ -17,12 +17,12 @@ variable "github_owner" {
 }
 
 variable "github_repositories" {
-  description = "Application repositories allowed to publish images from their main branch."
+  description = "Exact application repository names allowed to publish images from their main branch."
   type        = set(string)
   default = [
-    "devsync-frontend",
-    "devsync-backend",
-    "devsync-chat"
+    "TempSyncBackend1",
+    "DevSyncFrontend",
+    "ChatService"
   ]
 
   validation {
@@ -30,9 +30,9 @@ variable "github_repositories" {
       length(var.github_repositories) == 3 &&
       alltrue([
         for repository in var.github_repositories :
-        contains(["devsync-frontend", "devsync-backend", "devsync-chat"], repository)
+        contains(["TempSyncBackend1", "DevSyncFrontend", "ChatService"], repository)
       ])
     )
-    error_message = "Configure exactly the three DevSync application repositories."
+    error_message = "Configure exactly TempSyncBackend1, DevSyncFrontend, and ChatService."
   }
 }
