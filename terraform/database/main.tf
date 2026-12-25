@@ -28,7 +28,7 @@ resource "aws_security_group" "postgres" {
 
 resource "aws_vpc_security_group_ingress_rule" "postgres_from_eks_workers" {
   security_group_id            = aws_security_group.postgres.id
-  referenced_security_group_id = "sg-085db26b974ad9601"
+  referenced_security_group_id = data.terraform_remote_state.eks.outputs.node_security_group_id
   ip_protocol                  = "tcp"
   from_port                    = 5432
   to_port                      = 5432

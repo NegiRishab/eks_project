@@ -32,9 +32,9 @@ variable "cluster_name" {
 }
 
 variable "cluster_endpoint_public_access_cidrs" {
-  description = "IPv4 CIDR ranges allowed to reach the public Kubernetes API endpoint. Restrict this to trusted addresses, preferably your current public IP as /32."
+  description = "IPv4 CIDR ranges allowed to reach the public Kubernetes API endpoint. The learning default is open; use a trusted public IP /32 for a restricted setup."
   type        = list(string)
-  default     = ["106.200.2.40/32"]
+  default     = ["0.0.0.0/0"]
 
   validation {
     condition = (
@@ -42,10 +42,10 @@ variable "cluster_endpoint_public_access_cidrs" {
       length(distinct(var.cluster_endpoint_public_access_cidrs)) == length(var.cluster_endpoint_public_access_cidrs) &&
       alltrue([
         for cidr in var.cluster_endpoint_public_access_cidrs :
-        can(cidrnetmask(cidr)) && cidr != "0.0.0.0/0"
+        can(cidrnetmask(cidr))
       ])
     )
-    error_message = "Provide one or more unique, valid IPv4 CIDRs. Do not allow 0.0.0.0/0; use your trusted public IP with a /32 mask."
+    error_message = "Provide one or more unique, valid IPv4 CIDRs."
   }
 }
 
