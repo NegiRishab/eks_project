@@ -2,7 +2,8 @@ locals {
   repository_names = toset([
     "devsync-frontend",
     "devsync-backend",
-    "devsync-chat"
+    "devsync-chat",
+    "devsync-migration"
   ])
 
   github_main_branch_subjects = [
@@ -27,7 +28,7 @@ resource "aws_ecr_repository" "application" {
 
   tags = {
     Name      = each.value
-    Component = "application-image"
+    Component = each.value == "devsync-migration" ? "database-migration-image" : "application-image"
   }
 }
 
@@ -68,7 +69,7 @@ resource "aws_iam_openid_connect_provider" "github_actions" {
 
 resource "aws_iam_role" "github_actions_ecr" {
   name        = "devsync-github-actions-ecr-push"
-  description = "GitHub Actions role for publishing DevSync application images to ECR."
+  description = "GitHub Actions role for publishing DevSync application and migration images to ECR."
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
