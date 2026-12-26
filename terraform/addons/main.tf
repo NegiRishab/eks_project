@@ -45,7 +45,7 @@ resource "helm_release" "aws_load_balancer_controller" {
       vpcId       = data.terraform_remote_state.networking.outputs.vpc_id
 
       serviceAccount = {
-        create = false
+        create = true
         name   = "aws-load-balancer-controller"
       }
     })
