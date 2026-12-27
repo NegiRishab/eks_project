@@ -17,6 +17,8 @@ resource "aws_ecr_repository" "application" {
 
   name                 = each.value
   image_tag_mutability = "IMMUTABLE"
+  # Allow Terraform to delete repositories even when they still contain images.
+  force_delete = true
 
   image_scanning_configuration {
     scan_on_push = true
