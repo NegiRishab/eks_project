@@ -4,10 +4,6 @@ resource "random_password" "db" {
   override_special = "!#$%&*()-_=+[]{}<>:?"
 }
 
-resource "random_id" "final_snapshot" {
-  byte_length = 4
-}
-
 resource "aws_db_subnet_group" "postgres" {
   name        = "${var.db_identifier}-subnets"
   description = "Private subnet group for DevSync PostgreSQL RDS."
@@ -67,10 +63,10 @@ resource "aws_db_instance" "postgres" {
   copy_tags_to_snapshot      = true
   auto_minor_version_upgrade = true
 
-  deletion_protection       = false
-  skip_final_snapshot       = false
-  final_snapshot_identifier = "${var.db_identifier}-final-${random_id.final_snapshot.hex}"
-  delete_automated_backups  = true
+  deletion_protection      = false
+  # Delete RDS without creating a final snapshot.
+  skip_final_snapshot      = true
+  delete_automated_backups = true
 
   apply_immediately = true
 
